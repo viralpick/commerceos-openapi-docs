@@ -5,5 +5,6 @@ export default {
     sql: 'SQL',
     works: 'Works',
     pipelines: 'Pipelines',
-    'ontology-chat': 'Ontology Chat'
+    'ontology-chat': 'Ontology Chat',
+    'llm-ops': 'LLM Ops'
 }

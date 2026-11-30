@@ -1,0 +1,288 @@
+# LLM Ops
+
+AOS 웹의 **LLM Ops** 화면(LLM 실행 목록 · 상세)을 API로 조회합니다. 에이전트 · 파이프라인 등이 LLM을 부른 실행(run)마다 모델, 토큰 사용량, LLM · tool 호출 내역을 볼 수 있습니다.
+
+## Endpoints
+
+| Endpoint | 하는 일 | 필요한 권한 |
+|----------|---------|-------------|
+| `GET /open/v1/llm-usage/runs` | 실행 목록 | `application.llm_ops` · read |
+| `GET /open/v1/llm-usage/runs/{requestId}` | 실행 상세 (LLM · tool 호출 포함) | `application.llm_ops` · read |
+
+Base URL과 인증 방식은 다른 Open API와 같습니다([공통 사항](/open-api/common)).
+
+- **조회 범위**: API Key가 속한 회사의 실행만 봅니다. 웹 LLM Ops 화면과 같은 데이터입니다.
+- **권한**: API Key를 만든 사람의 역할에 `application.llm_ops` read 권한이 있어야 합니다. 없으면 403입니다.
+
+---
+
+## 실행 목록
+
+**Endpoint**: `GET /open/v1/llm-usage/runs`
+
+### Request
+
+모든 파라미터는 Query이고 선택입니다.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `startDate` | string | 이 시각 이후 실행. ISO-8601 (예: `2026-11-01T00:00:00`) |
+| `endDate` | string | 이 시각 이전 실행. ISO-8601 |
+| `status` | string | `running`, `success`, `failed`, `interrupted`, `skipped` |
+| `entrypoint` | string | 실행이 들어온 경로. 목록 응답의 `entrypoint` 값을 그대로 넣습니다. |
+| `agent` | string | 에이전트 이름. 목록 응답의 `agent` 값을 그대로 넣습니다. |
+| `model` | string | 모델 이름 |
+| `executionType` | string | 실행 방식 (예: `interactive`, `dag`) |
+| `memberId` | integer | 실행한 구성원 ID |
+| `chatId` | integer | 채팅 ID. [온톨로지 챗](/open-api/ontology-chat)의 `chat_id`로 그 대화의 실행만 봅니다. |
+| `otelTraceId` | string | API 응답 헤더 `X-Trace-Id` 값. 그 요청 안에서 돈 실행만 봅니다. |
+| `hasLlmCalls` | boolean | `true`면 LLM 호출이 있는 실행만 |
+| `page` | integer | 페이지 번호 (0부터). 기본값 `0` |
+| `size` | integer | 페이지 크기. 기본값 `20` |
+
+### Example Request
+
+```bash
+curl "https://os.enhans.ai/api/open/v1/llm-usage/runs?startDate=2026-11-01T00:00:00&status=success&page=0&size=20" \
+     -H "Authorization: Bearer YOUR_API_KEY"
+```
+
+### Response
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `data.content[]` | object[] | 실행 목록 |
+| `data.content[].requestId` | string | 실행 ID. 상세 조회에 씁니다. |
+| `data.content[].entrypoint` | string | 실행이 들어온 경로 |
+| `data.content[].agent` | string | 에이전트 이름 |
+| `data.content[].mode` | string | 실행 모드 |
+| `data.content[].status` | string | `running`, `success`, `failed`, `interrupted`, `skipped` |
+| `data.content[].model` | string | 대표 모델 |
+| `data.content[].inputTokens` | integer | 입력 토큰 합 |
+| `data.content[].outputTokens` | integer | 출력 토큰 합 |
+| `data.content[].totalTokens` | integer | 총 토큰 합 |
+| `data.content[].cacheCreationTokens` | integer | 프롬프트 캐시에 새로 기록된 입력 토큰 합 |
+| `data.content[].cacheReadTokens` | integer | 캐시에서 재사용된 입력 토큰 합 (`inputTokens`에 포함) |
+| `data.content[].llmCalls` | integer | LLM 호출 수 |
+| `data.content[].toolCalls` | integer | tool 호출 수 |
+| `data.content[].durationMs` | integer | 소요 시간(ms) |
+| `data.content[].chatId` | integer | 채팅 ID |
+| `data.content[].executionType` | string | 실행 방식 |
+| `data.content[].usageAggregationState` | string | 토큰 집계 상태. 아래 [토큰 집계 상태](#토큰-집계-상태) 참고 |
+| `data.content[].observationIncomplete` | boolean | 호출 기록 일부가 수집되지 않았는지 |
+| `data.content[].terminationUnconfirmed` | boolean | 종료가 확인되지 않은 실행인지 |
+| `data.content[].knownUsageCallCount` | integer | 토큰 사용량이 확인된 LLM 호출 수 |
+| `data.content[].unknownUsageCallCount` | integer | 토큰 사용량을 모르는 LLM 호출 수 |
+| `data.content[].contractVersion` | integer | 수집 계약 버전. 예전 방식으로 수집된 실행은 `null` |
+| `data.content[].langfuseTraceId` | string | Langfuse trace ID |
+| `data.content[].startedAt` | string | 시작 시각 |
+| `data.content[].createdAt` | string | 생성 시각 |
+| `data.totalElements` | integer | 전체 실행 수 |
+| `data.totalPages` | integer | 전체 페이지 수 |
+| `data.number` | integer | 현재 페이지 |
+| `data.size` | integer | 페이지 크기 |
+| `data.hasNext` | boolean | 다음 페이지가 있는지 |
+| `data.isLast` | boolean | 마지막 페이지인지 |
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "OK",
+  "data": {
+    "content": [
+      {
+        "requestId": "a1b2c3d4-...",
+        "entrypoint": "chat",
+        "mode": null,
+        "agent": "ontology_agent",
+        "status": "success",
+        "model": "claude-sonnet-5-5",
+        "inputTokens": 18234,
+        "outputTokens": 912,
+        "totalTokens": 19146,
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 12000,
+        "llmCalls": 3,
+        "toolCalls": 2,
+        "durationMs": 8421,
+        "langfuseTraceId": null,
+        "chatId": 1234,
+        "startedAt": "2026-11-30T10:12:30",
+        "createdAt": "2026-11-30T10:12:30",
+        "executionType": "interactive",
+        "contractVersion": 2,
+        "observationIncomplete": false,
+        "usageAggregationState": "observed",
+        "terminationUnconfirmed": false,
+        "knownUsageCallCount": 3,
+        "unknownUsageCallCount": 0
+      }
+    ],
+    "totalElements": 1,
+    "size": 20,
+    "number": 0,
+    "totalPages": 1,
+    "hasNext": false,
+    "isLast": true
+  },
+  "traceId": "00-xxxxx-xxxxx-01"
+}
+```
+
+### 토큰 집계 상태
+
+토큰이 `0`일 때 "실제로 0"인지 "아직 집계되지 않음"인지는 `usageAggregationState`로 구분합니다.
+
+| 값 | 의미 |
+|----|------|
+| `observed` | 모든 호출의 사용량이 확인됨. 토큰 수를 그대로 믿어도 됩니다. |
+| `partial` | 일부 호출만 사용량이 확인됨. 토큰 수는 실제보다 적을 수 있습니다. |
+| `unknown` | 사용량을 확인한 호출이 없음. 토큰 `0`은 실제 값이 아닙니다. |
+| `null` | 아직 실행 중이거나, 예전 방식(`contractVersion: null`)으로 수집된 실행 |
+
+---
+
+## 실행 상세
+
+**Endpoint**: `GET /open/v1/llm-usage/runs/{requestId}`
+
+### Request
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `requestId` (Path) | string | Yes | 실행 목록의 `requestId` |
+
+### Example Request
+
+```bash
+curl https://os.enhans.ai/api/open/v1/llm-usage/runs/a1b2c3d4-... \
+     -H "Authorization: Bearer YOUR_API_KEY"
+```
+
+### Response
+
+목록의 필드에 더해 아래 필드가 실립니다.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `data.companyId` | integer | 회사 ID |
+| `data.memberId` | integer | 실행한 구성원 ID |
+| `data.error` | string | 실패 사유 |
+| `data.modelsUsed` | string[] | 이 실행에서 쓴 모델 목록 |
+| `data.cacheHitRatio` | number | 입력 토큰 중 캐시 적중 비율(0.0~1.0). 입력 토큰이 0이면 `null` |
+| `data.input` | string | 실행 입력. **가운데가 줄어듭니다**([System prompt 줄임](#system-prompt-줄임)) |
+| `data.output` | string | 실행 출력 |
+| `data.otelTraceId` | string | 실행을 일으킨 요청의 trace ID |
+| `data.chatContextId` | integer | 채팅 컨텍스트 ID |
+| `data.finishedAt` | string | 종료 시각 |
+| `data.callTotalCount` | integer | 전체 LLM 호출 수 (`contractVersion`이 있을 때만) |
+| `data.toolCallTotalCount` | integer | 전체 tool 호출 수 (`contractVersion`이 있을 때만) |
+| `data.callsTruncated` | boolean | `calls` · `tools`가 잘렸는지. 각각 최대 100개까지 실립니다. |
+| `data.calls[]` | object[] | LLM 호출 목록 |
+| `data.tools[]` | object[] | tool 호출 목록 |
+| `data.steps[]` | object[] | LLM · tool 호출을 시작 시각 순으로 합친 실행 타임라인 |
+
+**`calls[]`** — LLM 호출
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `seq` | integer | 실행 안의 호출 순번 (완료 순서) |
+| `provider` | string | 제공자 |
+| `model` | string | 모델 |
+| `inputTokens` · `outputTokens` · `totalTokens` | integer | 토큰 수 |
+| `cacheCreationTokens` · `cacheReadTokens` | integer | 캐시 기록 · 재사용 토큰 |
+| `cacheHitRatio` | number | 캐시 적중 비율 |
+| `input` | string | 프롬프트 전문. 그 안의 system prompt 자리는 줄어듭니다. |
+| `output` | string | 모델 응답 |
+| `systemPrompt` | string | system 메시지. **앞 300자 · 뒤 200자만** 남습니다. |
+| `userPrompt` | string | 이번 턴의 사용자 요청 |
+| `inputChars` · `outputChars` · `systemPromptChars` · `userPromptChars` · `historyChars` | integer | 원문 기준 문자 수 (줄이기 전 길이) |
+| `messageCount` | integer | 메시지 수 |
+| `latencyMs` | integer | 소요 시간(ms) |
+| `status` · `error` | string | 호출 상태 · 오류 |
+| `keySource` | string | 호출 자격증명 출처 `PLATFORM` · `TENANT` · `MEMBER` |
+| `usageKnown` | boolean | 토큰 사용량이 확인됐는지 |
+| `startedAt` · `finishedAt` | string | 시작 · 종료 시각 |
+
+**`tools[]`** — tool 호출
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `seq` | integer | 실행 안의 호출 순번 |
+| `tool` | string | tool 이름 |
+| `input` · `output` | string | tool 입력 · 출력 |
+| `inputChars` · `outputChars` | integer | 문자 수 |
+| `status` · `error` | string | 호출 상태 · 오류 |
+| `ms` | integer | 소요 시간(ms) |
+| `startedAt` | string | 시작 시각 |
+
+**`steps[]`** — 실행 타임라인
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `order` | integer | 실행 순서 (1부터, 시작 시각 기준) |
+| `kind` | string | `llm` 또는 `tool` |
+| `name` | string | `llm`이면 모델, `tool`이면 tool 이름 |
+| `seq` | integer | 원본 `seq` |
+| `status` · `error` | string | 상태 · 오류 |
+| `durationMs` | integer | 소요 시간(ms) |
+| `inputTokens` · `outputTokens` · `totalTokens` | integer | 토큰 수 (`tool`은 `null`) |
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "OK",
+  "data": {
+    "requestId": "a1b2c3d4-...",
+    "status": "success",
+    "model": "claude-sonnet-5-5",
+    "modelsUsed": ["claude-sonnet-5-5"],
+    "inputTokens": 18234,
+    "outputTokens": 912,
+    "totalTokens": 19146,
+    "llmCalls": 3,
+    "toolCalls": 2,
+    "callsTruncated": false,
+    "calls": [
+      {
+        "seq": 1,
+        "model": "claude-sonnet-5-5",
+        "inputTokens": 6012,
+        "outputTokens": 210,
+        "systemPrompt": "당신은 온톨로지 분석 에이전트입니다. ...\n…(중략 18342자)…\n... 답변은 한국어로 작성합니다.",
+        "systemPromptChars": 18842,
+        "userPrompt": "지난달 카테고리별 매출 알려줘",
+        "status": "success",
+        "keySource": "PLATFORM",
+        "usageKnown": true
+      }
+    ],
+    "tools": [
+      { "seq": 2, "tool": "ontology_query", "status": "success", "ms": 830 }
+    ],
+    "steps": [
+      { "order": 1, "kind": "llm", "name": "claude-sonnet-5-5", "seq": 1, "status": "success" },
+      { "order": 2, "kind": "tool", "name": "ontology_query", "seq": 2, "status": "success" }
+    ]
+  },
+  "traceId": "00-xxxxx-xxxxx-01"
+}
+```
+
+> 예시는 일부 필드만 담았습니다.
+
+### System prompt 줄임
+
+API로 내보내는 상세에서는 system prompt 원문을 그대로 싣지 않습니다.
+
+- `calls[].systemPrompt`는 **앞 300자와 뒤 200자**만 남기고 가운데를 `…(중략 N자)…`로 바꿉니다. 500자 이하면 그대로입니다.
+- `calls[].input`은 그 안의 system prompt 자리만 같은 방식으로 줄입니다. system 메시지가 여러 개라 자리를 찾지 못하면 `input` 전체를 줄입니다.
+- 실행 전체의 `data.input`은 항상 같은 방식으로 줄입니다.
+- `*Chars` 필드는 줄이기 전 원문 길이입니다.
+
+### 에러
+
+| Status | 상황 |
+|--------|------|
+| 403 | API Key 발급자에게 `application.llm_ops` read 권한이 없음 |
+| 404 | 없는 `requestId`이거나 다른 회사의 실행 |
