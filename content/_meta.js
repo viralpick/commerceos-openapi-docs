@@ -6,5 +6,6 @@ export default {
   mcp: "MCP",
   "ontology-management": "Ontology Management",
   pipeline: "Pipeline",
+  "document-parser": "Document Parser",
   notice: "Notice",
 };
