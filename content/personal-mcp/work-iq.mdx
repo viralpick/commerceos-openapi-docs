@@ -1,0 +1,111 @@
+import { Callout } from 'nextra/components'
+
+# Work IQ (Microsoft 365)
+
+직원이 AgentOS **설정 > 개인 연결**에서 Microsoft 365 계정을 연결하면, 에이전트가 그 사람의 권한으로 Outlook 메일·일정, Teams, SharePoint·OneDrive를 조회하고 다룹니다. 연결에는 Microsoft의 공식 MCP 서버인 **Work IQ**를 씁니다.
+
+이 페이지는 고객사 Microsoft 365 테넌트에서 한 번만 하면 되는 준비 작업을 설명합니다. 준비가 끝나기 전에는 직원이 연결하거나 도구를 호출할 때 실패합니다.
+
+<Callout type="info">
+  작업은 고객사 Microsoft Entra **전역 관리자(Global Administrator)** 가 합니다. 역할을 PIM으로 받았다면 먼저 활성화하세요.
+</Callout>
+
+---
+
+## 준비물
+
+| 항목 | 값 |
+| --- | --- |
+| 테넌트 ID | 고객사 Microsoft Entra 테넌트 ID. Entra 관리 센터 **개요**에서 확인합니다. |
+| AgentOS 앱 client ID | `93caf3fa-03a2-4988-8dfc-7efadc9f59ff` (AgentOS 클라우드 `os.enhans.ai`). 설치형(온프레미스)은 설치처마다 앱을 따로 등록하므로 설치 담당자에게 받은 값을 씁니다. |
+| Work IQ 앱 ID | `fdcc1f02-fc51-4226-8753-f668596af7f7` (Microsoft가 정한 값, 모든 테넌트 공통) |
+| 과금 | Work IQ는 Copilot Credits로 사용량 과금됩니다. 3단계에서 Azure 구독과 리소스 그룹을 연결합니다. |
+
+---
+
+## 1. Work IQ 서비스 주체 만들기
+
+Work IQ는 테넌트에 서비스 주체(service principal)가 자동으로 생기지 않습니다. 전역 관리자가 직접 만듭니다.
+
+**Azure CLI**
+
+```bash
+az login --tenant <테넌트 ID> --allow-no-subscriptions
+az ad sp create --id fdcc1f02-fc51-4226-8753-f668596af7f7
+```
+
+**PowerShell (Microsoft Graph)**
+
+```powershell
+Connect-MgGraph -TenantId <테넌트 ID> -Scopes Application.ReadWrite.All
+New-MgServicePrincipal -AppId fdcc1f02-fc51-4226-8753-f668596af7f7
+```
+
+이미 있다는 충돌(conflict) 오류가 나면 만들어진 상태이므로 다음 단계로 넘어갑니다. 만들어졌는지는 아래 명령으로 확인합니다.
+
+```bash
+az ad sp show --id fdcc1f02-fc51-4226-8753-f668596af7f7 --query displayName
+```
+
+---
+
+## 2. AgentOS 앱에 관리자 동의하기
+
+AgentOS 앱이 요청하는 Work IQ 권한은 모두 관리자 동의가 필요해서, 직원이 연결 화면에서 직접 동의할 수 없습니다. 전역 관리자가 아래 주소를 브라우저로 열고 **수락**합니다.
+
+```
+https://login.microsoftonline.com/<테넌트 ID>/adminconsent?client_id=93caf3fa-03a2-4988-8dfc-7efadc9f59ff
+```
+
+설치형(온프레미스)이면 `client_id` 뒤의 값을 설치 담당자에게 받은 client ID로 바꿉니다.
+
+동의하는 권한은 아래와 같습니다.
+
+| 권한 | 내용 |
+| --- | --- |
+| `WorkIQ.Read` | 로그인한 사람의 권한으로 Microsoft 365 데이터 읽기 |
+| `WorkIQ.Act` | 로그인한 사람의 권한으로 Microsoft 365 작업 실행 |
+| `WorkIQAgent.Ask` | Work IQ 에이전트에 질문하기 |
+| `openid` · `profile` · `offline_access` | 로그인 계정 표시, 연결 유지 |
+
+수락을 마치면 AgentOS 화면으로 돌아옵니다. 이때 연결 오류가 보여도 동의는 끝난 상태입니다. Entra 관리 센터 **엔터프라이즈 애플리케이션 > (AgentOS 앱) > 권한**에서 위 권한이 관리자 동의로 표시되는지 확인하세요.
+
+<Callout type="warning">
+  1단계를 마치지 않으면 동의 화면이 AADSTS650052 오류로 멈춥니다.
+</Callout>
+
+---
+
+## 3. Copilot Studio 과금 플랜 연결하기
+
+Work IQ 호출은 Copilot Studio 사용량 과금(Copilot Credits)으로 청구됩니다. 과금 플랜이 없으면 연결은 되지만 도구를 호출할 때 실패합니다.
+
+1. Copilot Studio에서 사용량 기반 과금 플랜을 만들고 Azure 구독과 리소스 그룹을 연결합니다.
+2. Work IQ를 쓸 직원을 그 과금 플랜에 배정합니다.
+
+자세한 화면 경로는 Microsoft의 Work IQ 사용 설정 문서를 따르세요. Microsoft 쪽 화면은 예고 없이 바뀔 수 있습니다.
+
+---
+
+## 4. 직원이 연결하기
+
+1. AgentOS에서 **설정 > 개인 연결**로 이동합니다.
+2. **Microsoft 365 (Work IQ)** 카드에서 **연결**을 누릅니다.
+3. 회사 Microsoft 365 계정으로 로그인합니다.
+4. 카드가 **연결됨**으로 바뀌고 연결된 계정이 표시되면 완료입니다.
+
+개인 Microsoft 계정(outlook.com 등)은 연결할 수 없습니다. 회사 또는 학교 계정만 됩니다.
+
+---
+
+## 문제 해결
+
+| 증상 | 원인과 해결 |
+| --- | --- |
+| `AADSTS650052` — "... lacks a service principal for ... (Work IQ)" | 테넌트에 Work IQ 서비스 주체가 없습니다. [1단계](#1-work-iq-서비스-주체-만들기)를 진행하세요. |
+| `az ad sp create`가 "Insufficient privileges to complete the operation"으로 실패 | 로그인한 계정이 전역 관리자가 아니거나 다른 테넌트에 로그인했습니다. `az account show --query "{user:user.name, tenant:tenantId}"`로 계정과 테넌트를 확인하고, PIM 역할이면 활성화한 뒤 다시 실행하세요. |
+| `AADSTS65001` 또는 "관리자 승인 필요" 화면 | 관리자 동의가 없습니다. [2단계](#2-agentos-앱에-관리자-동의하기)를 진행하세요. |
+| `AADSTS53003` | 조건부 액세스 정책이 로그인을 막았습니다. Entra 로그인 로그에서 적용된 정책을 확인하세요. |
+| 개인 계정으로는 로그인할 수 없다는 안내 | 개인 Microsoft 계정입니다. 회사 계정으로 다시 로그인하세요. |
+| 연결은 됐는데 에이전트가 Microsoft 365 도구를 쓰다 실패함 | 과금 플랜이 없거나 그 직원이 플랜에 배정되지 않았습니다. [3단계](#3-copilot-studio-과금-플랜-연결하기)를 확인하세요. |
+| `AADSTS700016` · `AADSTS50011` · `AADSTS50194` | AgentOS 앱 설정 문제입니다. 오류 화면 전체를 캡처해 AgentOS 담당자에게 전달하세요. |
