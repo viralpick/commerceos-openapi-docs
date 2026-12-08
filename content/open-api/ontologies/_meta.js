@@ -1,3 +1,5 @@
 export default {
-    'query-translate': 'Translate SQL'
+    'query-translate': 'Translate SQL',
+    objects: 'Ontology Objects',
+    knowledge: 'Ontology Knowledge'
 }

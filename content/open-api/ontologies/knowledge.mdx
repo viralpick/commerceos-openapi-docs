@@ -1,0 +1,237 @@
+# Ontology Knowledge — 지식사전 목록 · 상세
+
+회사 지식사전의 지식 목록과 본문을 조회합니다. 화면의 지식사전과 같은 기준으로, **API Key 를 만든 사람**이 볼 수 있는 지식만 돌려줍니다.
+
+| 기능        | Method | Endpoint                                     |
+| ----------- | ------ | -------------------------------------------- |
+| 지식 목록   | `GET`  | `/open/v1/ontology-knowledge`                |
+| 지식 상세   | `GET`  | `/open/v1/ontology-knowledge/{knowledgeId}`  |
+
+- **Tag**: `Open API`
+- **인증**: API Key (`Authorization: Bearer {API_KEY}`)
+- **필요 권한**: 지식 조회(`ontology.knowledge` read)
+
+응답 래퍼/에러 포맷은 [공통 사항](/open-api/common) 문서를 참고하세요.
+
+> 만든 사람이 기록되지 않은 예전 API Key 로 호출하면 `AccessDenied` 로 거절됩니다. 이때는 API Key 를 새로 발급해 주세요.
+
+---
+
+## 지식사전 목록
+
+`GET /open/v1/ontology-knowledge`
+
+목록에는 본문(`content`)이 들어 있지 않습니다. 본문은 [지식사전 상세](#지식사전-상세) 로 받습니다.
+
+### Headers
+
+| Header          | 타입   | 필수 | 설명                                           |
+| --------------- | ------ | ---- | ---------------------------------------------- |
+| `Authorization` | string | Y    | Bearer 토큰 형식의 API Key. `Bearer {API_KEY}` |
+
+### Query Parameters
+
+| 파라미터          | 타입    | 필수 | 기본값      | 설명                                                        |
+| ----------------- | ------- | ---- | ----------- | ----------------------------------------------------------- |
+| `page`            | number  | N    | `1`         | 페이지 번호. **1부터 시작**합니다                            |
+| `size`            | number  | N    | `20`        | 페이지 크기. 최대 `100` (더 큰 값은 100 으로 줄여 처리)       |
+| `search`          | string  | N    | -           | 지식 이름 검색어                                             |
+| `sortBy`          | string  | N    | `UpdatedAt` | 정렬 기준. `Name`, `AuthorName`, `UpdatedAt`                  |
+| `sortDirection`   | string  | N    | `Desc`      | 정렬 방향. `Asc`, `Desc`                                      |
+| `isBaseKnowledge` | boolean | N    | 전체        | `true` 면 기본 지식만, `false` 면 선택 지식만. 생략하면 전체  |
+
+### Response (`data`)
+
+```json
+{
+  "page": 1,
+  "size": 20,
+  "totalCount": 42,
+  "totalPageSize": 3,
+  "items": [
+    {
+      "id": "123e4567-e89b-12d3-a456-426614174000",
+      "name": "GMV",
+      "path": "/metrics/gmv",
+      "contentType": "Text",
+      "tags": ["매출", "지표"],
+      "relatedKnowledgeCount": 5,
+      "authorName": "홍길동",
+      "status": "Done",
+      "updatedAt": "2026-12-01T10:30:00Z",
+      "isActive": true,
+      "isBaseKnowledge": false,
+      "isMetadataMissing": false,
+      "canUserEdit": true,
+      "canUserDelete": true,
+      "scope": "Group",
+      "authorId": "7",
+      "embeddingStatus": "CURRENT",
+      "isVectorSearchable": true
+    }
+  ]
+}
+```
+
+| 필드            | 타입     | 설명                  |
+| --------------- | -------- | --------------------- |
+| `page`          | number   | 현재 페이지 번호      |
+| `size`          | number   | 페이지 크기           |
+| `totalCount`    | number   | 전체 항목 개수        |
+| `totalPageSize` | number   | 전체 페이지 수        |
+| `items`         | object[] | 지식 목록 (아래 표)   |
+
+#### `items[]`
+
+| 필드                    | 타입     | 설명                                                                              |
+| ----------------------- | -------- | --------------------------------------------------------------------------------- |
+| `id`                    | string   | 지식 ID (UUID). 상세 조회에 씁니다                                                 |
+| `name`                  | string   | 지식 이름                                                                          |
+| `path`                  | string   | 지식사전 안의 경로                                                                 |
+| `contentType`           | string   | 콘텐츠 타입. `Text`, `File`, `Image`, `Url`, `Sql`                                 |
+| `tags`                  | string[] | 태그 목록                                                                          |
+| `relatedKnowledgeCount` | number   | 관련된 지식 개수                                                                   |
+| `authorName`            | string   | 작성자 이름                                                                        |
+| `authorId`              | string   | 작성자 member ID                                                                   |
+| `status`                | string   | 처리 상태. `Pending`, `InProgress`, `Done`, `Failed`                               |
+| `updatedAt`             | string   | 최종 수정 일시 (ISO-8601, UTC)                                                     |
+| `isActive`              | boolean  | 활성화 여부                                                                        |
+| `isBaseKnowledge`       | boolean  | 기본 지식 여부                                                                     |
+| `isMetadataMissing`     | boolean  | 메타데이터(태그) 누락 여부                                                         |
+| `canUserEdit`           | boolean  | API Key 를 만든 사람이 수정할 수 있는지                                            |
+| `canUserDelete`         | boolean  | API Key 를 만든 사람이 삭제할 수 있는지                                            |
+| `scope`                 | string   | 공개 범위. `Group`, `Individual` (개인용 지식은 만든 사람의 나만 쓰기 에이전트에만 붙음) |
+| `embeddingStatus`       | string   | 임베딩 상태. `PENDING`, `FAILED`, `NONE`, `CURRENT`, `STALE`, `REINDEX_REQUESTED`  |
+| `isVectorSearchable`    | boolean  | 벡터 검색이 이 지식을 읽는지                                                       |
+
+### Example
+
+```bash
+curl -G "https://os.enhans.ai/api/open/v1/ontology-knowledge" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  --data-urlencode "page=1" \
+  --data-urlencode "size=50" \
+  --data-urlencode "search=매출" \
+  --data-urlencode "sortBy=Name" \
+  --data-urlencode "sortDirection=Asc"
+```
+
+---
+
+## 지식사전 상세
+
+`GET /open/v1/ontology-knowledge/{knowledgeId}`
+
+본문(`content`)을 포함한 지식 한 건을 돌려줍니다. 없거나 API Key 를 만든 사람이 볼 수 없는 지식은 `404` 입니다.
+
+### Path Parameters
+
+| 파라미터      | 타입   | 필수 | 설명                                                                 |
+| ------------- | ------ | ---- | -------------------------------------------------------------------- |
+| `knowledgeId` | string | Y    | 지식 ID (UUID). 목록의 `items[].id`, 또는 오브젝트 링크의 `KNOWLEDGE` 노드 `id` |
+
+### Response (`data`)
+
+```json
+{
+  "id": "123e4567-e89b-12d3-a456-426614174000",
+  "name": "GMV",
+  "path": "/metrics/gmv",
+  "description": "총 거래액. 취소 · 반품 전 주문 금액의 합입니다.",
+  "authorName": "홍길동",
+  "createdAt": "2026-11-15T10:30:00Z",
+  "lastModifiedAt": "2026-12-01T14:45:00Z",
+  "category": "MetricExpression",
+  "tags": ["매출", "지표"],
+  "isActive": true,
+  "scope": "Group",
+  "type": "Text",
+  "status": "Done",
+  "isBaseKnowledge": false,
+  "isDescriptionAutoUpdateEnabled": true,
+  "canUserEdit": true,
+  "canUserDelete": true,
+  "canUserToggleBase": false,
+  "restricted": false,
+  "url": null,
+  "content": "GMV = SUM(orders.amount) ... #매출 #지표",
+  "ontologyFunctionId": null,
+  "functionName": null,
+  "query": null,
+  "parameters": null,
+  "ontologyObjectIds": null,
+  "embedding": {
+    "status": "CURRENT",
+    "isVectorSearchable": true,
+    "model": "text-embedding-3-large",
+    "embeddedAt": "2026-12-01T14:46:10Z",
+    "currentModel": "text-embedding-3-large",
+    "chunkCount": 3,
+    "staleChunkCount": 0,
+    "reindexRequestedAt": null
+  }
+}
+```
+
+| 필드                             | 타입           | 설명                                                                                          |
+| -------------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
+| `id`                             | string         | 지식 ID (UUID)                                                                                |
+| `name`                           | string         | 지식 이름                                                                                     |
+| `path`                           | string         | 지식사전 안의 경로                                                                            |
+| `description`                    | string         | 지식 설명                                                                                     |
+| `authorName`                     | string         | 작성자 이름                                                                                   |
+| `createdAt`                      | string         | 생성 일시 (ISO-8601, UTC)                                                                     |
+| `lastModifiedAt`                 | string         | 최종 수정 일시 (ISO-8601, UTC)                                                                |
+| `category`                       | string         | 카테고리. `Source`, `MetricExpression`, `Concept`, `Expression`, `Workflow`, `BusinessLogic`, `Etc` |
+| `tags`                           | string[]       | 태그 목록                                                                                     |
+| `isActive`                       | boolean        | 활성화 여부                                                                                   |
+| `scope`                          | string         | 공개 범위. `Group`, `Individual`                                                              |
+| `type`                           | string         | 콘텐츠 타입. `Text`, `File`, `Image`, `Url`, `Sql`                                            |
+| `status`                         | string         | 처리 상태. `Pending`, `InProgress`, `Done`, `Failed`                                          |
+| `isBaseKnowledge`                | boolean        | 기본 지식 여부                                                                                |
+| `isDescriptionAutoUpdateEnabled` | boolean        | AI 가 설명을 자동으로 갱신하는지                                                              |
+| `canUserEdit`                    | boolean        | API Key 를 만든 사람이 수정할 수 있는지                                                       |
+| `canUserDelete`                  | boolean        | API Key 를 만든 사람이 삭제할 수 있는지                                                       |
+| `canUserToggleBase`              | boolean        | API Key 를 만든 사람이 기본 지식 설정 · 해제를 할 수 있는지                                   |
+| `restricted`                     | boolean        | 제한된 지식(자물쇠)인지. 조회가 조건부인 역할 중 하나라도 이 지식을 볼 수 없으면 `true`       |
+| `url`                            | string \| null | 원본 파일 · 이미지 · URL 경로. 처음부터 Text · Sql 로 만든 지식은 `null`                       |
+| `content`                        | string \| null | 지식 본문. 파일 · 이미지 · URL 지식은 추출된 텍스트                                           |
+| `ontologyFunctionId`             | string \| null | **[Sql 전용]** 연결된 Ontology Function ID                                                    |
+| `functionName`                   | string \| null | **[Sql 전용]** 함수 이름 (영문 snake_case)                                                    |
+| `query`                          | string \| null | **[Sql 전용]** 검증된 SQL 쿼리. `{{param}}` placeholder 를 쓸 수 있습니다                     |
+| `parameters`                     | object \| null | **[Sql 전용]** 쿼리 파라미터 정의 (이름 → 타입 · 설명)                                         |
+| `ontologyObjectIds`              | string[] \| null | **[Sql 전용]** 쿼리 대상 오브젝트 ID 목록 (64bit → 문자열)                                   |
+| `embedding`                      | object         | 임베딩 상태 (아래 표)                                                                         |
+
+#### `embedding`
+
+| 필드                 | 타입           | 설명                                                                  |
+| -------------------- | -------------- | --------------------------------------------------------------------- |
+| `status`             | string         | `PENDING`, `FAILED`, `NONE`, `CURRENT`, `STALE`, `REINDEX_REQUESTED`  |
+| `isVectorSearchable` | boolean        | 벡터 검색이 이 지식을 읽는지                                          |
+| `model`              | string \| null | 마지막으로 임베딩한 모델. 임베딩한 청크가 없으면 `null`                |
+| `embeddedAt`         | string \| null | 마지막으로 임베딩한 시각                                              |
+| `currentModel`       | string         | 지금 기본 임베딩 모델                                                 |
+| `chunkCount`         | number         | 청크 수                                                               |
+| `staleChunkCount`    | number         | 지금 모델과 다른 청크 수                                              |
+| `reindexRequestedAt` | string \| null | 재임베딩을 요청한 시각                                                |
+
+### Errors
+
+| HTTP  | 상황                                                        |
+| ----- | ----------------------------------------------------------- |
+| `404` | 지식이 없거나 API Key 를 만든 사람이 볼 수 없음              |
+| `403` | 지식 조회 권한이 없거나, 만든 사람이 기록되지 않은 API Key   |
+
+### Example
+
+```bash
+curl -X GET "https://os.enhans.ai/api/open/v1/ontology-knowledge/123e4567-e89b-12d3-a456-426614174000" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+```
+
+---
+
+## 함께 쓰기
+
+[Ontology Objects](/open-api/ontologies/objects) 응답의 링크 중 `nodeType` 이 `KNOWLEDGE` 인 노드의 `id` 를 그대로 `knowledgeId` 로 넣으면, 그 오브젝트에 연결된 지식의 본문을 받을 수 있습니다.

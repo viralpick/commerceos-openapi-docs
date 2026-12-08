@@ -1,0 +1,138 @@
+# Ontology Objects — 오브젝트 목록 (설명 · 링크 포함)
+
+API Key 를 만든 사람이 볼 수 있는 온톨로지 오브젝트를 설명과 함께 돌려줍니다. 각 오브젝트의 `links` 에는 그 오브젝트에 걸린 링크가 양쪽 방향으로 들어 있습니다.
+
+- **Endpoint**: `GET /open/v1/ontology-objects`
+- **Tag**: `Open API`
+- **인증**: API Key (`Authorization: Bearer {API_KEY}`)
+- **필요 권한**: 오브젝트 조회(`ontology.catalog.collection.object` read) + 링크 조회(`ontology.link` read)
+
+응답 래퍼/에러 포맷은 [공통 사항](/open-api/common) 문서를 참고하세요.
+
+---
+
+## Request
+
+### Headers
+
+| Header          | 타입   | 필수 | 설명                                           |
+| --------------- | ------ | ---- | ---------------------------------------------- |
+| `Authorization` | string | Y    | Bearer 토큰 형식의 API Key. `Bearer {API_KEY}` |
+
+Query parameter 와 Body 는 없습니다. 볼 수 있는 오브젝트 전부를 한 번에 돌려줍니다.
+
+---
+
+## Response (`data`)
+
+```json
+[
+  {
+    "id": "1234567890123456789",
+    "name": "orders",
+    "displayName": "주문",
+    "description": "주문 한 건당 한 행. 결제 완료 시점에 적재됩니다.",
+    "type": "Lake",
+    "links": [
+      {
+        "id": "8f0c2c1e-3a4b-4c5d-9e6f-1a2b3c4d5e6f",
+        "type": "relatedTo",
+        "term": "주문한 회원",
+        "description": "주문은 회원 한 명에게 속합니다.",
+        "from": {
+          "nodeType": "OBJECT",
+          "id": "1234567890123456789",
+          "name": "orders",
+          "displayName": "주문",
+          "fieldName": "member_id",
+          "cardinality": "Many"
+        },
+        "to": {
+          "nodeType": "OBJECT",
+          "id": "1234567890123456790",
+          "name": "members",
+          "displayName": "회원",
+          "fieldName": "id",
+          "cardinality": "One and Only One"
+        }
+      },
+      {
+        "id": "2b7d9e10-5c6d-4e7f-8a9b-0c1d2e3f4a5b",
+        "type": "appliesTo",
+        "term": "적용 지식",
+        "description": null,
+        "from": {
+          "nodeType": "OBJECT",
+          "id": "1234567890123456789",
+          "name": "orders",
+          "displayName": "주문",
+          "fieldName": null,
+          "cardinality": null
+        },
+        "to": {
+          "nodeType": "KNOWLEDGE",
+          "id": "123e4567-e89b-12d3-a456-426614174000",
+          "name": "GMV",
+          "displayName": null,
+          "fieldName": null,
+          "cardinality": null
+        }
+      }
+    ]
+  }
+]
+```
+
+### 오브젝트
+
+| 필드          | 타입           | 설명                                                          |
+| ------------- | -------------- | ------------------------------------------------------------- |
+| `id`          | string         | 오브젝트 ID. 64bit 숫자라 정밀도 보존을 위해 문자열로 내려갑니다 |
+| `name`        | string         | 오브젝트 이름. SQL 에서 쓰는 테이블 이름입니다                 |
+| `displayName` | string \| null | 표시 이름                                                     |
+| `description` | string         | 오브젝트 설명. 비어 있으면 빈 문자열                           |
+| `type`        | string         | 오브젝트 유형 (아래 표)                                        |
+| `links`       | object[]       | 이 오브젝트에 걸린 링크 (양쪽 방향). 없으면 빈 배열             |
+
+`type` 값: `Json`, `Table`, `S3`, `TaskResult`, `Product`, `ProductMapping`, `Lake`, `Linked`, `Shared`, `TimeSeries`, `OLAP` (`TimeSeries` · `OLAP` 은 레거시 유형입니다)
+
+### 링크 (`links[]`)
+
+| 필드          | 타입           | 설명                                               |
+| ------------- | -------------- | -------------------------------------------------- |
+| `id`          | string \| null | 링크 ID (UUID)                                     |
+| `type`        | string         | 링크 타입 이름 (예: `relatedTo`, `subClassOf`, `appliesTo`) |
+| `term`        | string \| null | 링크 이름. 사용자가 링크에 붙인 이름                 |
+| `description` | string \| null | 링크 설명. 두 노드가 업무적으로 어떻게 맞물리는지   |
+| `from`        | object         | from 노드 (아래 표)                                 |
+| `to`          | object         | to 노드 (아래 표)                                   |
+
+### 링크 노드 (`from` · `to`)
+
+| 필드          | 타입           | 설명                                                    |
+| ------------- | -------------- | ------------------------------------------------------- |
+| `nodeType`    | string         | 노드 종류. `OBJECT` 또는 `KNOWLEDGE`                     |
+| `id`          | string         | 노드 ID. 오브젝트는 숫자 문자열, 지식은 UUID              |
+| `name`        | string         | 노드 이름                                               |
+| `displayName` | string \| null | 노드 표시 이름                                          |
+| `fieldName`   | string \| null | 관계 컬럼 이름. 지식 노드는 `null`                        |
+| `cardinality` | string \| null | 관계성 이름 (예: `One and Only One`, `Many`, `Zero or One`, `Zero or Many`, `One or Many`) |
+
+---
+
+## 동작 방식
+
+- **같은 링크가 두 번 나옵니다.** 오브젝트 A → B 링크는 A 의 `links` 와 B 의 `links` 양쪽에 들어 있습니다. 링크 전체를 한 번씩만 다루려면 `id` 로 중복을 걸러 주세요.
+- **오브젝트 ↔ 지식 링크는 오브젝트 쪽에만 나옵니다.** 지식은 이 API 의 목록 항목이 아니기 때문입니다. 지식 본문은 `to.id`(또는 `from.id`)로 [Ontology Knowledge 상세](/open-api/ontologies/knowledge#지식사전-상세) 를 호출해 받습니다.
+- **볼 수 없는 대상에 닿는 링크는 빠집니다.** 한쪽 끝이라도 API Key 를 만든 사람이 볼 수 없는 오브젝트이거나 가려진 지식이면 그 링크는 응답에 들어가지 않습니다. 링크에 상대 노드의 이름이 드러나기 때문입니다.
+
+---
+
+## Example
+
+```bash
+curl -X GET "https://os.enhans.ai/api/open/v1/ontology-objects" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+```
+
+오브젝트 이름 · 설명 · 링크를 받아 LLM 프롬프트나 SQL 생성의 메타데이터로 쓰고, 실제 데이터는 [SQL Query](/open-api/sql/query) 로 조회하는 흐름을 권장합니다.
