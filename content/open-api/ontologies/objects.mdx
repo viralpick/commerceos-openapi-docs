@@ -1,6 +1,10 @@
-# Ontology Objects — 오브젝트 목록 (설명 · 링크 포함)
+# Ontology Objects — 오브젝트 목록 (설명 · SQL 주소 · 컬럼 · 링크 포함)
 
-API Key 를 만든 사람이 볼 수 있는 온톨로지 오브젝트를 설명과 함께 돌려줍니다. 각 오브젝트의 `links` 에는 그 오브젝트에 걸린 링크가 양쪽 방향으로 들어 있습니다.
+API Key 를 만든 사람이 볼 수 있는 온톨로지 오브젝트를 설명과 함께 돌려줍니다. 각 오브젝트에는 다음이 함께 들어 있습니다.
+
+- `tableAddress`: [SQL Query](/open-api/sql/query) 에 그대로 쓰는 테이블 주소 (`카탈로그.스키마.테이블`)
+- `properties`: 볼 수 있는 컬럼 (이름 · 표시 이름 · 타입 · 설명 · 기본 키 여부)
+- `links`: 그 오브젝트에 걸린 링크 (양쪽 방향)
 
 - **Endpoint**: `GET /open/v1/ontology-objects`
 - **Tag**: `Open API`
@@ -33,6 +37,30 @@ Query parameter 와 Body 는 없습니다. 볼 수 있는 오브젝트 전부를
     "displayName": "주문",
     "description": "주문 한 건당 한 행. 결제 완료 시점에 적재됩니다.",
     "type": "Lake",
+    "tableAddress": "catalog_123.sales.orders",
+    "properties": [
+      {
+        "name": "order_id",
+        "displayName": "주문 ID",
+        "type": "String",
+        "description": "주문 고유 번호",
+        "primaryKey": true
+      },
+      {
+        "name": "member_id",
+        "displayName": "회원 ID",
+        "type": "String",
+        "description": null,
+        "primaryKey": false
+      },
+      {
+        "name": "amount",
+        "displayName": "결제 금액",
+        "type": "Decimal",
+        "description": "할인 적용 후 결제 금액 (원)",
+        "primaryKey": false
+      }
+    ],
     "links": [
       {
         "id": "8f0c2c1e-3a4b-4c5d-9e6f-1a2b3c4d5e6f",
@@ -85,16 +113,30 @@ Query parameter 와 Body 는 없습니다. 볼 수 있는 오브젝트 전부를
 
 ### 오브젝트
 
-| 필드          | 타입           | 설명                                                          |
-| ------------- | -------------- | ------------------------------------------------------------- |
-| `id`          | string         | 오브젝트 ID. 64bit 숫자라 정밀도 보존을 위해 문자열로 내려갑니다 |
-| `name`        | string         | 오브젝트 이름. SQL 에서 쓰는 테이블 이름입니다                 |
-| `displayName` | string \| null | 표시 이름                                                     |
-| `description` | string         | 오브젝트 설명. 비어 있으면 빈 문자열                           |
-| `type`        | string         | 오브젝트 유형 (아래 표)                                        |
-| `links`       | object[]       | 이 오브젝트에 걸린 링크 (양쪽 방향). 없으면 빈 배열             |
+| 필드           | 타입           | 설명                                                                                   |
+| -------------- | -------------- | -------------------------------------------------------------------------------------- |
+| `id`           | string         | 오브젝트 ID. 64bit 숫자라 정밀도 보존을 위해 문자열로 내려갑니다                          |
+| `name`         | string         | 오브젝트 이름                                                                          |
+| `displayName`  | string \| null | 표시 이름                                                                              |
+| `description`  | string         | 오브젝트 설명. 비어 있으면 빈 문자열                                                    |
+| `type`         | string         | 오브젝트 유형 (아래 값 목록)                                                            |
+| `tableAddress` | string \| null | SQL 조회에 쓰는 테이블 주소 `카탈로그.스키마.테이블`. 컬렉션을 볼 수 없으면 `null`          |
+| `properties`   | object[]       | 컬럼 목록 (아래 표). 없으면 빈 배열                                                     |
+| `links`        | object[]       | 이 오브젝트에 걸린 링크 (양쪽 방향). 없으면 빈 배열                                      |
 
 `type` 값: `Json`, `Table`, `S3`, `TaskResult`, `Product`, `ProductMapping`, `Lake`, `Linked`, `Shared`, `TimeSeries`, `OLAP` (`TimeSeries` · `OLAP` 은 레거시 유형입니다)
+
+### 컬럼 (`properties[]`)
+
+| 필드          | 타입           | 설명                                   |
+| ------------- | -------------- | -------------------------------------- |
+| `name`        | string         | 컬럼 이름. SQL 에 쓰는 이름입니다       |
+| `displayName` | string \| null | 표시 이름                              |
+| `type`        | string         | 컬럼 타입 (아래 값 목록)                |
+| `description` | string \| null | 컬럼 설명                              |
+| `primaryKey`  | boolean        | 기본 키 여부                           |
+
+`type` 값: `String`, `Integer`, `Double`, `Decimal`, `Boolean`, `Array`, `Object`, `Number` (`Number` 는 예전 타입이며, 지금은 `Integer` 또는 `Double` 을 씁니다)
 
 ### 링크 (`links[]`)
 
@@ -122,6 +164,9 @@ Query parameter 와 Body 는 없습니다. 볼 수 있는 오브젝트 전부를
 
 ## 동작 방식
 
+- **SQL 에는 `name` 이 아니라 `tableAddress` 를 씁니다.** 원본을 그대로 읽는 `Linked` · `Shared` 오브젝트는 테이블 이름이 오브젝트 이름과 다를 수 있고, 식별자에 백틱(`` ` ``)이 붙어 나오기도 합니다. 받은 문자열을 고치지 말고 그대로 넣어 주세요.
+- **`tableAddress` 가 `null` 일 수 있습니다.** 오브젝트가 속한 컬렉션을 API Key 를 만든 사람이 볼 수 없거나, 오브젝트가 컬렉션에 속하지 않은 경우입니다.
+- **`properties` 에는 볼 수 있는 컬럼만 나옵니다.** 열 가림으로 숨긴 컬럼과 원본에서 들여오지 않은 컬럼은 빠집니다.
 - **같은 링크가 두 번 나옵니다.** 오브젝트 A → B 링크는 A 의 `links` 와 B 의 `links` 양쪽에 들어 있습니다. 링크 전체를 한 번씩만 다루려면 `id` 로 중복을 걸러 주세요.
 - **오브젝트 ↔ 지식 링크는 오브젝트 쪽에만 나옵니다.** 지식은 이 API 의 목록 항목이 아니기 때문입니다. 지식 본문은 `to.id`(또는 `from.id`)로 [Ontology Knowledge 상세](/open-api/ontologies/knowledge#지식사전-상세) 를 호출해 받습니다.
 - **볼 수 없는 대상에 닿는 링크는 빠집니다.** 한쪽 끝이라도 API Key 를 만든 사람이 볼 수 없는 오브젝트이거나 가려진 지식이면 그 링크는 응답에 들어가지 않습니다. 링크에 상대 노드의 이름이 드러나기 때문입니다.
@@ -135,4 +180,11 @@ curl -X GET "https://os.enhans.ai/api/open/v1/ontology-objects" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
-오브젝트 이름 · 설명 · 링크를 받아 LLM 프롬프트나 SQL 생성의 메타데이터로 쓰고, 실제 데이터는 [SQL Query](/open-api/sql/query) 로 조회하는 흐름을 권장합니다.
+오브젝트 설명 · 컬럼 · 링크를 받아 LLM 프롬프트나 SQL 생성의 메타데이터로 쓰고, 실제 데이터는 `tableAddress` 로 [SQL Query](/open-api/sql/query) 를 호출해 조회하는 흐름을 권장합니다.
+
+```bash
+curl -X POST "https://os.enhans.ai/api/open/v1/sql/query" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "sql": "SELECT member_id, SUM(amount) AS total FROM catalog_123.sales.orders GROUP BY member_id LIMIT 10" }'
+```
