@@ -8,5 +8,6 @@ export default {
   "ontology-management": "Ontology Management",
   pipeline: "Pipeline",
   "document-parser": "Document Parser",
+  "patch-notes": "패치노트",
   notice: "Notice",
 };
