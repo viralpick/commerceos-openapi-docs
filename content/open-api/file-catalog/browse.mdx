@@ -1,0 +1,264 @@
+# 조회 · 검색 · 삭제
+
+관리 스토리지의 폴더와 파일을 조회하고, 파일명으로 찾고, 지웁니다.
+
+주소 · 인증 · 권한은 [개요 · 준비](/open-api/file-catalog)를 참고하세요. 조회 · 검색 · 상세는 **읽기 권한**(`file_catalog.file` · read), 삭제는 **쓰기 권한**(`file_catalog.managed_storage` · edit)이 필요합니다.
+
+응답의 파일 항목(`files[]`)은 [파일 업로드 응답](/open-api/file-catalog/upload#파일-업로드-post)과 같은 모양입니다.
+
+---
+
+## 한 폴더 조회
+
+**Endpoint**: `GET /open/v1/file-catalog/managed-storage/entries`
+
+한 폴더 바로 아래의 폴더와 파일을 조회합니다. 하위 폴더 안은 조회하지 않습니다.
+
+### Query Parameters
+
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `path` | string | No | 조회할 폴더의 상대 경로. 비우면 루트 |
+| `directoryCursor` | string | No | 폴더 목록의 다음 페이지 커서 (`nextDirectoryCursor`) |
+| `cursor` | string | No | 파일 목록의 다음 페이지 커서 (`nextCursor`) |
+
+폴더와 파일은 커서가 따로입니다.
+
+- 커서 없이 보내면 폴더와 파일의 첫 페이지를 함께 돌려줍니다.
+- 커서를 보내면 **보낸 커서 쪽만** 조회합니다. 조회하지 않은 쪽은 빈 배열과 `null` 커서입니다. 그래서 빈 배열이 "끝"을 뜻하지 않습니다.
+- 한 페이지는 폴더 200개, 파일 100개입니다. 둘 다 이름순입니다.
+
+### Example Request
+
+#### curl (Linux · macOS)
+
+```bash
+curl -G "https://<host>/open/v1/file-catalog/managed-storage/entries" \
+  -H "Authorization: Bearer <api-key>" \
+  --data-urlencode "path=2026/q4"
+```
+
+#### PowerShell
+
+```powershell
+curl.exe -G "https://<host>/open/v1/file-catalog/managed-storage/entries" `
+  -H "Authorization: Bearer <api-key>" `
+  --data-urlencode "path=2026/q4"
+```
+
+### Response
+
+```json
+{
+  "meta": { "code": "Success", "message": "ok" },
+  "data": {
+    "directories": ["archive", "drafts"],
+    "nextDirectoryCursor": null,
+    "files": [
+      {
+        "id": "8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b",
+        "path": "2026/q4/report.pdf",
+        "name": "report.pdf",
+        "extension": "pdf",
+        "sizeBytes": 1048576,
+        "modifiedAt": "2026-12-10T01:23:45Z",
+        "revision": 1,
+        "missingAt": null
+      }
+    ],
+    "nextCursor": "eyJuYW1lIjoicmVwb3J0LnBkZiJ9"
+  },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `directories` | string[] | 바로 아래 폴더의 **이름** (경로가 아님) |
+| `nextDirectoryCursor` | string \| null | 폴더 다음 페이지 커서. 다음 요청의 `directoryCursor`에 넣습니다. |
+| `files` | object[] | 바로 아래 파일 |
+| `nextCursor` | string \| null | 파일 다음 페이지 커서. 다음 요청의 `cursor`에 넣습니다. |
+
+다음 파일 페이지는 `path`를 그대로 두고 `cursor=<nextCursor>`를 더해 보냅니다.
+
+---
+
+## 파일명 검색
+
+**Endpoint**: `GET /open/v1/file-catalog/managed-storage/files`
+
+관리 스토리지 전체에서 파일을 찾습니다. **파일명만** 보고, 경로는 검색하지 않습니다.
+
+### Query Parameters
+
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `q` | string | No | 파일명 검색어. 2글자 이상. 비우면 이름 조건 없이 찾습니다. |
+| `extension` | string | No | 확장자. 쉼표로 여러 개. 예: `pdf,docx` |
+| `cursor` | string | No | 다음 페이지 커서 (`nextCursor`) |
+
+- 결과는 이름순, 한 페이지 100개입니다.
+- `q`가 1글자면 `400`입니다.
+
+### Example Request
+
+#### curl (Linux · macOS)
+
+```bash
+curl -G "https://<host>/open/v1/file-catalog/managed-storage/files" \
+  -H "Authorization: Bearer <api-key>" \
+  --data-urlencode "q=보고서" \
+  --data-urlencode "extension=pdf,docx"
+```
+
+#### PowerShell
+
+```powershell
+curl.exe -G "https://<host>/open/v1/file-catalog/managed-storage/files" `
+  -H "Authorization: Bearer <api-key>" `
+  --data-urlencode "q=report" `
+  --data-urlencode "extension=pdf,docx"
+```
+
+### Response
+
+```json
+{
+  "meta": { "code": "Success", "message": "ok" },
+  "data": {
+    "files": [
+      {
+        "id": "8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b",
+        "path": "2026/q4/report.pdf",
+        "name": "report.pdf",
+        "extension": "pdf",
+        "sizeBytes": 1048576,
+        "modifiedAt": "2026-12-10T01:23:45Z",
+        "revision": 1,
+        "missingAt": null
+      }
+    ],
+    "nextCursor": null
+  },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+---
+
+## 파일 상세
+
+**Endpoint**: `GET /open/v1/file-catalog/managed-storage/files/{fileId}`
+
+관리 스토리지에 없는 파일이면 `404`입니다.
+
+### Example Request
+
+#### curl (Linux · macOS)
+
+```bash
+curl "https://<host>/open/v1/file-catalog/managed-storage/files/8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b" \
+  -H "Authorization: Bearer <api-key>"
+```
+
+#### PowerShell
+
+```powershell
+curl.exe "https://<host>/open/v1/file-catalog/managed-storage/files/8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b" `
+  -H "Authorization: Bearer <api-key>"
+```
+
+### Response
+
+```json
+{
+  "meta": { "code": "Success", "message": "ok" },
+  "data": {
+    "id": "8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b",
+    "path": "2026/q4/report.pdf",
+    "name": "report.pdf",
+    "extension": "pdf",
+    "sizeBytes": 1048576,
+    "modifiedAt": "2026-12-10T01:23:45Z",
+    "revision": 2,
+    "contentChangedAt": "2026-12-10T01:23:45Z",
+    "missingAt": null,
+    "metadata": {},
+    "createdAt": "2026-12-01T09:00:00Z",
+    "updatedAt": "2026-12-10T01:23:45Z"
+  },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+목록 응답의 파일 항목에 아래 필드가 더해집니다.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `revision` | number | 내용이 바뀔 때마다 1씩 늘어납니다. 같은 파일이 바뀌었는지 볼 때 씁니다. |
+| `contentChangedAt` | string \| null | 내용이 마지막으로 바뀐 시각 (UTC) |
+| `metadata` | object | AOS 화면에서 입력한 파일 메타데이터. Open API로는 바꿀 수 없습니다. |
+| `createdAt` | string | 카탈로그에 처음 등록된 시각 (UTC) |
+| `updatedAt` | string | 카탈로그 항목이 마지막으로 바뀐 시각 (UTC) |
+
+---
+
+## 파일 삭제
+
+**Endpoint**: `POST /open/v1/file-catalog/managed-storage/files/delete`
+
+파일을 지웁니다. **되돌릴 수 없습니다.**
+
+### Request
+
+`Content-Type: application/json`
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fileIds` | string[] | Yes | 지울 파일 id. 최대 100개 |
+
+- 101개 이상이거나 빈 배열이면 `400`입니다.
+- **없는 id가 하나라도 있으면 전체를 `404`로 거절합니다.** 아무것도 지워지지 않습니다.
+- 다른 업로드 · 삭제 · 동기화가 진행 중이면 `409`(`CATALOG_BUSY`)입니다.
+
+### Example Request
+
+#### curl (Linux · macOS)
+
+```bash
+curl -X POST "https://<host>/open/v1/file-catalog/managed-storage/files/delete" \
+  -H "Authorization: Bearer <api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{"fileIds": ["8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b"]}'
+```
+
+#### PowerShell
+
+```powershell
+$body = '{"fileIds": ["8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b"]}'
+Invoke-RestMethod -Method Post -Uri "https://<host>/open/v1/file-catalog/managed-storage/files/delete" `
+  -Headers @{ Authorization = "Bearer <api-key>" } `
+  -ContentType "application/json" -Body $body
+```
+
+### Response
+
+```json
+{
+  "meta": { "code": "Success", "message": "ok" },
+  "data": {
+    "requested": 1,
+    "deleted": 1,
+    "pending": 0
+  },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `requested` | number | 요청한 파일 수 (중복 id는 하나로 셉니다) |
+| `deleted` | number | 지운 파일 수 |
+| `pending` | number | 저장소 정리를 다시 시도하고 있는 파일 수 |
+
+`deleted`와 `pending`을 더하면 `requested`입니다. `pending`에 든 파일은 삭제 요청은 받았지만 저장소에서 아직 지우지 못한 파일입니다. 정리는 자동으로 다시 시도되며, 끝나기 전에는 그 경로에 다시 올릴 수 없습니다(`409` `CATALOG_BUSY`).

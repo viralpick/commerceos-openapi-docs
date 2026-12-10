@@ -1,0 +1,74 @@
+# 파일 카탈로그 관리 스토리지 API
+
+AOS가 제공하는 파일 저장소(관리 스토리지)에 외부 시스템에서 파일을 올리고, 조회하고, 지우는 API입니다. 올린 파일은 AOS 화면의 파일 카탈로그에 바로 보입니다.
+
+- 관리 스토리지 Open API는 **AOS v0.91.0 이상**, 대용량 업로드(`PUT /files/content`)는 **v0.97.0 이상**에서 쓸 수 있습니다.
+- 빈 폴더 삭제, 원본 다운로드, 사용량 조회 API는 없습니다.
+
+---
+
+## 준비
+
+1. **회사에 관리 스토리지가 켜져 있어야 합니다.** 꺼져 있으면 인증과 권한 검사를 통과한 요청도 모두 `404`입니다.
+2. **API Key를 발급합니다.** 발급 방법은 [API Key 발급](/open-api)을 참고하세요. 키는 **발급한 사람의 역할 권한**으로 동작하므로, 그 사람의 역할에 아래 권한이 있어야 합니다.
+
+| 용도 | 필요한 권한 |
+|------|-------------|
+| 쓰기 (폴더 생성 · 업로드 · 삭제) | `file_catalog.managed_storage` · edit |
+| 읽기 (목록 · 검색 · 상세) | `file_catalog.file` · read |
+
+- 발급한 사람 정보가 없는 예전 키는 읽기까지 모두 `403`입니다. 키를 새로 발급해 쓰세요.
+- 회사에 접속 IP 허용 목록이 있으면 API Key 요청에도 적용됩니다. 목록 밖 IP에서 보낸 요청은 `403`입니다.
+- 사람 계정 대신 서비스용 계정을 만들어 필요한 권한만 주고, 그 계정으로 키를 발급받는 것을 권합니다.
+
+## 주소와 인증
+
+```
+https://<host>/open/v1/file-catalog/managed-storage
+```
+
+- `<host>`는 AOS API 주소입니다. SaaS는 `os.enhans.ai/api`이고, 온프렘은 설치 환경의 API 주소를 씁니다.
+- 인증은 다른 Open API와 같이 `Authorization: Bearer <api-key>` 헤더를 씁니다. `x-api-key` 헤더는 읽지 않습니다.
+- 경로(`path` · `parent`)는 관리 스토리지 루트 기준 상대 경로입니다. 루트는 빈 값입니다. 예: `2026/q4/report.pdf`
+
+## API 목록
+
+| 동작 | 메서드 · 경로 | 권한 | 문서 |
+|------|---------------|------|------|
+| 폴더 생성 | `POST /directories` | 쓰기 | [파일 업로드](/open-api/file-catalog/upload#폴더-생성) |
+| 파일 업로드 | `POST /files` (multipart) | 쓰기 | [파일 업로드](/open-api/file-catalog/upload) |
+| 대용량 파일 업로드 | `PUT /files/content` (스트림) | 쓰기 | [대용량 파일 업로드](/open-api/file-catalog/large-upload) |
+| 파일 삭제 | `POST /files/delete` | 쓰기 | [조회 · 검색 · 삭제](/open-api/file-catalog/browse#파일-삭제) |
+| 한 폴더 조회 | `GET /entries` | 읽기 | [조회 · 검색 · 삭제](/open-api/file-catalog/browse#한-폴더-조회) |
+| 파일명 검색 | `GET /files` | 읽기 | [조회 · 검색 · 삭제](/open-api/file-catalog/browse#파일명-검색) |
+| 파일 상세 | `GET /files/{fileId}` | 읽기 | [조회 · 검색 · 삭제](/open-api/file-catalog/browse#파일-상세) |
+
+경로는 모두 위 주소 뒤에 이어 씁니다. 예: `POST https://<host>/open/v1/file-catalog/managed-storage/files`
+
+## 업로드 방식 고르기
+
+| | `POST /files` | `PUT /files/content` |
+|---|---|---|
+| 본문 | multipart (`file`, `parent`, `overwrite`) | 파일 바이트 그대로. `Content-Length` 필수 |
+| 크기 | 회사 파일당 상한과 요청 상한(200MB) 중 작은 값 | 회사 파일당 상한까지. 저장소 최대(현재 5GiB)는 넘지 못함 |
+| 앞단 장비 | 추가 설정 없음 | **앞단 장비 설정 필요** ([인프라 설정](/open-api/file-catalog/large-upload#앞단-장비-설정)) |
+
+- **200MB 이하 파일은 `POST /files`를 씁니다.** 기본 업로드 방식이며, `PUT`이 `POST`를 대체하지 않았습니다.
+- **200MB를 넘는 파일은 `PUT /files/content`를 씁니다.** AOS 앞에 있는 Gateway · 프록시 · WAF · 로드밸런서 · Ingress가 큰 본문과 긴 요청을 통과시켜야 하므로, 쓰기 전에 [앞단 장비 설정](/open-api/file-catalog/large-upload#앞단-장비-설정)을 확인하세요.
+- 회사 상한은 기본으로 **파일당 50MB, 총량 100MB**입니다. 더 큰 상한이 필요하면 AOS 담당자에게 요청하세요. 파일당 상한을 없애도 저장소 최대는 넘을 수 없습니다.
+
+## 응답 형식
+
+성공 응답은 아래 형식으로 감싸져 내려갑니다. 엔드포인트별 `data`는 각 문서를 참고하세요.
+
+```json
+{
+  "meta": { "code": "Success", "message": "ok" },
+  "data": { ... },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+에러 응답도 같은 형식이고, `meta.code`에 `BadRequest` · `Conflict` · `PayloadTooLarge` 같은 값이 들어갑니다. 거절 사유가 정해진 에러는 `data.reason`에 사유가 들어갑니다. 인증(`401`) · IP 허용 목록(`403`) 오류는 이 형식이 아닙니다. 자세한 내용은 [오류 · 문제 해결](/open-api/file-catalog/troubleshooting)을 참고하세요.
+
+`traceId`는 문의할 때 함께 알려 주세요. 값이 `null`일 수 있습니다.
