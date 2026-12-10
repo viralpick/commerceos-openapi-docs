@@ -1,0 +1,172 @@
+import { Callout } from 'nextra/components'
+
+# 대용량 파일 업로드
+
+200MB를 넘는 파일을 올리는 API입니다. 본문에 파일 바이트를 그대로 실어 보냅니다. 200MB 이하 파일은 [파일 업로드](/open-api/file-catalog/upload)의 `POST /files`를 쓰세요.
+
+<Callout type="warning">
+**쓰기 전에 앞단 장비 설정을 확인하세요.** 이 API는 큰 본문을 그대로 흘려보내므로, AOS 앞에 있는 Gateway · 프록시 · WAF · 로드밸런서 · Ingress가 큰 본문과 긴 요청을 통과시켜야 합니다. 설치 환경마다 앞단 구성이 다르므로 [앞단 장비 설정](#앞단-장비-설정)의 항목을 장비마다 확인하세요.
+</Callout>
+
+주소 · 인증 · 권한은 [개요 · 준비](/open-api/file-catalog)를 참고하세요. **쓰기 권한**(`file_catalog.managed_storage` · edit)이 필요합니다.
+
+---
+
+## 파일 업로드 (PUT)
+
+**Endpoint**: `PUT /open/v1/file-catalog/managed-storage/files/content`
+
+### Request
+
+#### Query Parameters
+
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `path` | string | Yes | 폴더 + 파일 이름의 상대 경로. URL 인코딩합니다(`/`는 `%2F`). 없는 폴더는 함께 만듭니다. |
+| `overwrite` | boolean | No | 같은 이름의 파일이 있을 때 내용을 대체할지. 기본 `false` |
+
+#### Headers
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `Authorization` | Yes | `Bearer <api-key>` |
+| `Content-Length` | Yes | 파일 크기(바이트). 없으면 `411` |
+| `Content-Type` | No | 보지 않습니다. `application/octet-stream`을 권합니다. |
+
+#### Body
+
+파일 바이트 그대로입니다. multipart가 아닙니다.
+
+### 동작
+
+- 허용 형식, 파일 이름 규칙, 같은 이름 처리(`409` · `overwrite`)는 [`POST /files`](/open-api/file-catalog/upload#파일-업로드-post)와 같습니다. 확장자와 파일 앞부분을 함께 봅니다.
+- **덮어쓰기는 되돌릴 수 없습니다.**
+- **최대 크기는 회사 파일당 상한까지이고, 저장소 최대(현재 5GiB)는 넘지 못합니다.** 최대 크기는 회사 설정과 저장소에 따라 다르고 늘어날 수 있으므로 스크립트에 고정하지 마세요. 넘으면 `413`(`FILE_TOO_LARGE`)이고, `data.detail.maxBytes`에 최대 크기가 들어갑니다.
+- 길이를 모르는 전송(`curl -T -`처럼 표준 입력으로 보내기)은 `411`입니다. 파일 경로로 보내세요.
+- **이어 올리기는 없습니다.** 실패하면 처음부터 다시 보냅니다.
+- 끊긴 업로드는 파일 카탈로그에 보이지 않습니다. 덮어쓰던 중에 끊기면 기존 파일이 그대로 남습니다.
+- 다른 업로드 · 삭제 · 동기화와 겹치면 `409`(`CATALOG_BUSY`)입니다. **본문을 다 보낸 뒤에도 날 수 있으니**, 간격을 늘려 처음부터 다시 보내세요.
+- 서버마다 동시에 받는 업로드 수에 한도가 있습니다. 넘으면 `429`(`UPLOAD_LIMIT_REACHED`)이니 잠시 뒤 다시 보내세요.
+- 여러 파일은 차례로 올리고, 병렬로 올린다면 3개 이하로 둡니다.
+- 서버 배포 중에는 진행 중인 업로드가 끊길 수 있습니다. 처음부터 다시 올리세요.
+
+### Example Request
+
+#### curl (Linux · macOS)
+
+```bash
+curl -T "./2026/sales-2026.csv" \
+  -H "Authorization: Bearer <api-key>" \
+  -H "Content-Type: application/octet-stream" \
+  "https://<host>/open/v1/file-catalog/managed-storage/files/content?path=2026%2Fsales-2026.csv&overwrite=false"
+```
+
+`-T`가 `PUT`과 `Content-Length`를 함께 넣습니다.
+
+#### PowerShell
+
+```powershell
+curl.exe -T "C:\data\2026\sales-2026.csv" `
+  -H "Authorization: Bearer <api-key>" `
+  -H "Content-Type: application/octet-stream" `
+  "https://<host>/open/v1/file-catalog/managed-storage/files/content?path=2026%2Fsales-2026.csv&overwrite=false"
+```
+
+PowerShell에서 `curl`은 `Invoke-WebRequest`의 별칭이므로 `curl.exe`로 적습니다.
+
+#### 경로 인코딩
+
+한글이나 공백이 들어간 경로는 퍼센트 인코딩해서 `path`에 넣습니다.
+
+```bash
+# Linux · macOS
+path=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "2026/매출 보고서.pdf")
+```
+
+```powershell
+# PowerShell
+$path = [uri]::EscapeDataString("2026/매출 보고서.pdf")
+```
+
+### Response
+
+`POST /files`와 같습니다. 필드 설명은 [파일 업로드 (POST)](/open-api/file-catalog/upload#파일-업로드-post)를 참고하세요.
+
+```json
+{
+  "meta": { "code": "Success", "message": "ok" },
+  "data": {
+    "id": "8f1d3c2a-5b6e-4f70-9a81-2c3d4e5f6a7b",
+    "path": "2026/sales-2026.csv",
+    "name": "sales-2026.csv",
+    "extension": "csv",
+    "sizeBytes": 3221225472,
+    "modifiedAt": "2026-12-10T01:23:45Z",
+    "revision": 1,
+    "missingAt": null
+  },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+### 413 응답 예
+
+```json
+{
+  "meta": { "code": "PayloadTooLarge", "message": "파일이 너무 큽니다 (최대 5120MB)" },
+  "data": {
+    "reason": "FILE_TOO_LARGE",
+    "detail": { "maxBytes": 5368709120 }
+  },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+오류 전체는 [오류 · 문제 해결](/open-api/file-catalog/troubleshooting)을 참고하세요.
+
+---
+
+## 앞단 장비 설정
+
+AOS 앞에 있는 장비(Gateway · 프록시 · WAF · 로드밸런서 · Ingress)마다 아래 세 항목을 확인합니다. 설치 환경마다 앞단 구성이 다르므로, 요청이 지나가는 장비를 모두 확인하세요.
+
+**설정은 아래 경로에만 겁니다.** 다른 경로는 기존 한도를 그대로 둡니다.
+
+- `PUT /open/v1/file-catalog/managed-storage/files/content`
+- (화면 업로드도 같은 방식으로 받을 때) `PUT /file-catalogs/sources/{sourceId}/files/content`
+
+| 항목 | 설정 | 예 |
+|------|------|----|
+| 본문 크기 한도 | **6GiB 이상.** 5GiB를 넘는 요청이 앞단에서 막히지 않고 AOS의 JSON `413`을 받도록 조금 크게 둡니다. | nginx `client_max_body_size 6g`, Envoy · Istio `max_request_bytes`, WAF 본문 검사 한도 |
+| 요청 버퍼링 | **끕니다.** 켜 두면 장비 디스크에 파일이 통째로 쌓이고, `401` · `413` 같은 거절도 업로드가 끝난 뒤에 옵니다. | nginx `proxy_request_buffering off` |
+| 요청 시간 | **가장 큰 파일의 전송 시간 이상** (권장 3600초) | nginx `proxy_read_timeout` · `proxy_send_timeout`, Istio VirtualService `timeout`, 로드밸런서 idle timeout |
+
+### 설정 확인
+
+큰 파일 없이 확인합니다. 본문 없이 `Content-Length`만 6GiB로 적어 보냅니다. 키를 넣지 않으므로 아무 파일도 만들어지지 않습니다.
+
+#### curl (Linux · macOS)
+
+```bash
+curl --http1.1 -s -o /dev/null -w '%{http_code} %{content_type}\n' --max-time 15 -X PUT \
+  -H 'Content-Length: 6442450944' -H 'Expect:' \
+  'https://<host>/open/v1/file-catalog/managed-storage/files/content?path=probe.bin'
+```
+
+#### PowerShell
+
+```powershell
+curl.exe --http1.1 -s -o NUL -w "%{http_code} %{content_type}\n" --max-time 15 -X PUT `
+  -H "Content-Length: 6442450944" -H "Expect:" `
+  "https://<host>/open/v1/file-catalog/managed-storage/files/content?path=probe.bin"
+```
+
+#### 결과 읽기
+
+| 결과 | 뜻 |
+|------|----|
+| 바로 `application/json` (보통 `401`) | 정상. 요청이 앞단 장비를 지나 AOS까지 갔습니다. |
+| `413 text/html` | 앞단 장비의 본문 크기 한도가 아직 반영되지 않았습니다. |
+| 15초 뒤 `000` | 앞단 장비의 요청 버퍼링이 켜져 있습니다. |
+
+요청 시간 설정은 이 방법으로 확인할 수 없습니다. 실제로 큰 파일을 한 번 올려 확인하세요.
