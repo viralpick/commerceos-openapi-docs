@@ -250,7 +250,7 @@ print(res.json()["data"]["dagRunId"])
 - `conn_type`: `uploaded_file`
 - 자격증명 필드: 비워둠 (실제 다운로드는 worker IAM/fsspec으로 처리)
 
-> 후속 PR에서 `DataConnectorService.ensureUploadedFileConnection(companyId)`로 자동 시드 예정. 그 전까진 운영자가 Airflow UI에서 회사별로 1회 생성.
+> 이 Connection을 자동으로 만드는 기능은 아직 없습니다. 운영자가 Airflow UI에서 회사별로 한 번 생성합니다.
 
 ---
 
