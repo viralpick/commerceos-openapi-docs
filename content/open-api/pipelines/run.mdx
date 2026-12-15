@@ -113,6 +113,7 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
 | 400  | 파이프라인이 꺼져 있음(paused)              | `파이프라인이 꺼져 있어 실행할 수 없습니다. 파이프라인을 켠 후 다시 시도해주세요.` |
 | 400  | 이미 실행 중인 run 존재                     | `이미 실행 중인 파이프라인이 있습니다.`                                          |
 | 400  | 이미 대기 중인 run 존재                     | `이미 실행 대기 중인 파이프라인이 있습니다.`                                     |
+| 400  | `note`가 `[USER_CANCELLED]`로 시작함        | `실행 메모는 [USER_CANCELLED] 로 시작할 수 없습니다.`                            |
 | 401  | API Key 누락·무효                           | `유효하지 않은 요청입니다.`                                                      |
 | 403  | `pipeline_builder.pipeline:execute` 권한 없음 | `접근 권한이 없습니다.`                                                          |
 | 404  | 해당 `pipelineId` 없음                      | `존재하는 데이터 커넥터가 없습니다`                                              |
