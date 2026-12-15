@@ -63,7 +63,8 @@ curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs?lim
         "endDate": "2026-12-15T02:03:41.087+00:00",
         "duration": 216.575,
         "cancelled": false,
-        "cancelReason": null
+        "cancelReason": null,
+        "uploadedFile": null
       }
     ],
     "totalEntries": 132
@@ -84,6 +85,7 @@ curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs?lim
 | `runs[].note`         | string \| null | 실행에 남긴 메모. [실행](/open-api/pipelines/run) 요청의 `note`가 여기에 남습니다. 사용자가 중지한 실행이면 `null`입니다. |
 | `runs[].cancelled`    | boolean        | 사용자가 중지한 실행이면 `true`                                                       |
 | `runs[].cancelReason` | string \| null | 중지할 때 남긴 사유. 중지하지 않았거나 사유 없이 중지했으면 `null`                    |
+| `runs[].uploadedFile` | object \| null | [파일로 실행](/open-api/pipelines/run-with-file)한 run이 받은 파일. `name`(업로드한 파일 이름), `size`(바이트), `format`, `kind`(`tabular` / `document`). 파일 없이 실행했으면 `null` |
 | `totalEntries`        | integer        | 조건에 맞는 전체 실행 수                                                              |
 
 시각은 모두 ISO-8601 문자열입니다.

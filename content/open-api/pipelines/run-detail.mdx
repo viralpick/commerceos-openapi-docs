@@ -51,7 +51,8 @@ curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs/man
     "endDate": null,
     "duration": null,
     "cancelled": false,
-    "cancelReason": null
+    "cancelReason": null,
+    "uploadedFile": null
   },
   "traceId": "3f2b9c4d5e6a7b8c"
 }
@@ -71,6 +72,7 @@ curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs/man
 | `note`        | string \| null | 실행에 남긴 메모. 사용자가 중지한 실행이면 `null`             |
 | `cancelled`   | boolean        | 사용자가 중지한 실행이면 `true`. 이때 `state`는 `FAILED`입니다. |
 | `cancelReason` | string \| null | 중지할 때 남긴 사유. 중지하지 않았거나 사유 없이 중지했으면 `null` |
+| `uploadedFile` | object \| null | [파일로 실행](/open-api/pipelines/run-with-file)한 run이 받은 파일. `name`(업로드한 파일 이름), `size`(바이트), `format`, `kind`(`tabular` / `document`). 파일 없이 실행했으면 `null` |
 
 ---
 
