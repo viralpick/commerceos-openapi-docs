@@ -62,7 +62,8 @@ curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs?lim
         "note": null,
         "endDate": "2026-12-15T02:03:41.087+00:00",
         "duration": 216.575,
-        "cancelled": false
+        "cancelled": false,
+        "cancelReason": null
       }
     ],
     "totalEntries": 132
@@ -82,13 +83,14 @@ curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs?lim
 | `runs[].duration`     | number \| null | 걸린 시간(초). 아직 끝나지 않았으면 `null`                                            |
 | `runs[].note`         | string \| null | 실행에 남긴 메모. [실행](/open-api/pipelines/run) 요청의 `note`가 여기에 남습니다. 사용자가 중지한 실행이면 `null`입니다. |
 | `runs[].cancelled`    | boolean        | 사용자가 중지한 실행이면 `true`                                                       |
+| `runs[].cancelReason` | string \| null | 중지할 때 남긴 사유. 중지하지 않았거나 사유 없이 중지했으면 `null`                    |
 | `totalEntries`        | integer        | 조건에 맞는 전체 실행 수                                                              |
 
 시각은 모두 ISO-8601 문자열입니다.
 
 > ⚠️ **`state` 필터는 소문자, 응답의 `state`는 대문자입니다.** 응답 값을 필터로 다시 보낼 때는 소문자로 바꾸세요.
 
-사용자가 중지한 실행도 `state`는 `FAILED`입니다. 실패와 구분하려면 `cancelled`를 봅니다.
+사용자가 중지한 실행도 `state`는 `FAILED`입니다. 실패와 구분하려면 `cancelled`를 봅니다. 중지 사유는 `cancelReason`에 있습니다.
 
 ---
 
