@@ -55,7 +55,7 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
 
 | 필드          | 타입              | 필수 | 설명                                                                                    |
 | ------------- | ----------------- | ---- | --------------------------------------------------------------------------------------- |
-| `logicalDate` | string (ISO-8601) | N    | Airflow `logical_date`. 생략하면 Airflow가 현재 시각을 사용합니다.                       |
+| `logicalDate` | string (ISO-8601) | N    | 실행의 기준 시각(Airflow `logical_date`). 생략하면 서버가 요청 시각으로 채웁니다.        |
 | `conf`        | object            | N    | `dag_run.conf`로 그대로 전달됩니다. DAG 내부에서 `{{ dag_run.conf['키'] }}`로 참조합니다. |
 | `note`        | string            | N    | run에 남는 메모. Airflow UI 및 조회 응답에 노출됩니다.                                   |
 
@@ -74,11 +74,14 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
   "meta": { "code": "Success", "message": "ok" },
   "data": {
     "dagRunId": "manual__0f9c7d2e-4a11-4c88-9d3f-6b2e5a7c1088",
-    "dagId": "company_123_daily_sales_sync",
+    "dagId": "acme__daily_sales_sync",
     "state": "QUEUED",
     "logicalDate": "2026-08-19T02:11:43+00:00",
     "startDate": null,
-    "note": null
+    "note": null,
+    "endDate": null,
+    "duration": null,
+    "cancelled": false
   },
   "traceId": "3f2b9c4d5e6a7b8c"
 }
@@ -123,14 +126,14 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
 ### curl — 본문 없이 실행
 
 ```bash
-curl -X POST "https://os.enhans.ai/api/open/v1/pipelines/company_123_daily_sales_sync/run" \
+curl -X POST "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/run" \
   -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
 ### curl — `conf` 전달
 
 ```bash
-curl -X POST "https://os.enhans.ai/api/open/v1/pipelines/company_123_daily_sales_sync/run" \
+curl -X POST "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/run" \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{

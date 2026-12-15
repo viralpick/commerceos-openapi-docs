@@ -1,6 +1,6 @@
 # Pipeline Run with File — 파일 업로드와 함께 파이프라인 실행
 
-파일을 업로드하고 해당 파이프라인을 **비동기로 실행**합니다. 업로드된 파일은 data-connector 스토리지에 저장되고, 그 위치가 `dag_run.conf`로 주입되어 파이프라인의 retriever 노드가 참조합니다.
+파일을 업로드하고 해당 파이프라인을 **비동기로 실행**합니다. 업로드한 파일은 파이프라인 실행 엔진의 스토리지에 저장되고, 그 위치가 `dag_run.conf`로 주입되어 파이프라인의 retriever 노드가 참조합니다.
 
 - **Endpoint**: `POST /open/v1/pipelines/{pipelineId}/runs/with-file`
 - **Tag**: `Open API`
@@ -28,7 +28,7 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
 
 | Path param   | 타입   | 필수 | 설명                                                                                |
 | ------------ | ------ | ---- | ----------------------------------------------------------------------------------- |
-| `pipelineId` | string | Y    | 실행할 파이프라인(DAG) ID. 예: `tenant__abc123`. Pipeline Builder에서 deploy된 DAG ID. |
+| `pipelineId` | string | Y    | 실행할 파이프라인 ID. [파이프라인 목록](/open-api/pipelines/list)의 `dagId`입니다. 예: `acme__daily_sales_sync` |
 
 ### Headers
 
@@ -41,7 +41,7 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
 
 | Part       | 필수 | Content-Type                                                                                 | 설명                                                            |
 | ---------- | ---- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `file`     | Y    | `application/octet-stream` / `text/csv` / `text/tab-separated-values` / `application/json` | 업로드할 데이터 파일. 최대 **200MB**                            |
+| `file`     | Y    | 아무 값이나 가능(서버는 확장자로 형식을 판정)                                                  | 업로드할 파일. [지원 파일 형식](#지원-파일-형식) 참고. 최대 **200MB** (요청 전체도 200MB를 넘을 수 없음) |
 | `metadata` | N    | `application/json`                                                                           | 선택적 메타데이터 JSON (`OpenPipelineRunFileMetadataRequest`)   |
 
 #### `metadata` 스키마
@@ -71,7 +71,8 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
 | 키                            | 타입   | 값                                                                                                      |
 | ----------------------------- | ------ | ------------------------------------------------------------------------------------------------------- |
 | `uploaded_file_path`          | string | 스토리지 URI. `s3://{container}/ingest/{companyId}/{uuid}.{ext}` (Azure는 `abfs://`, Local은 `file://`) |
-| `uploaded_file_format`        | string | `parquet` / `csv` / `tsv` / `json` (정규화된 값)                                                        |
+| `uploaded_file_format`        | string | 정규화된 형식 코드. [지원 파일 형식](#지원-파일-형식)의 코드 열                                          |
+| `uploaded_file_kind`          | string | `tabular`(행으로 읽는 표 데이터) / `document`(파일 그대로 다음 노드에 넘기는 문서)                       |
 | `uploaded_file_size`          | number | bytes                                                                                                   |
 | `uploaded_file_original_name` | string | 클라이언트가 보낸 원본 파일명. 빈 문자열일 수 있음                                                      |
 
@@ -88,32 +89,42 @@ DataRetrievalOperator(
 
 ## 지원 파일 형식
 
-| 확장자          | 정규화 코드 | 기본 MIME                   |
-| --------------- | ----------- | --------------------------- |
-| `.parquet`, `.pq` | `parquet`   | `application/octet-stream`  |
-| `.csv`          | `csv`       | `text/csv`                  |
-| `.tsv`          | `tsv`       | `text/tab-separated-values` |
-| `.json`         | `json`      | `application/json`          |
+| 확장자            | 코드      | 종류(`uploaded_file_kind`) |
+| ----------------- | --------- | -------------------------- |
+| `.parquet`, `.pq` | `parquet` | `tabular`                  |
+| `.csv`            | `csv`     | `tabular`                  |
+| `.tsv`            | `tsv`     | `tabular`                  |
+| `.json`           | `json`    | `tabular`                  |
+| `.md`             | `md`      | `document`                 |
+| `.txt`            | `txt`     | `document`                 |
+| `.pdf`            | `pdf`     | `document`                 |
+| `.pptx`           | `pptx`    | `document`                 |
+| `.docx`           | `docx`    | `document`                 |
+| `.xlsx`           | `xlsx`    | `document`                 |
+| `.hwp`            | `hwp`     | `document`                 |
+| `.hwpx`           | `hwpx`    | `document`                 |
 
-> ⚠️ 파일 형식 판정은 **파일명 확장자** 기준입니다. 클라이언트가 보낸 `Content-Type` 헤더는 무시됩니다. 화이트리스트 외 확장자 → `400`.
+표 데이터(`tabular`)는 행으로 변환되고, 문서(`document`)는 파일 그대로 다음 노드(문서 파싱 등)로 전달됩니다. retriever 노드의 `output_mode`로 노드별로 바꿀 수 있습니다.
+
+> ⚠️ 파일 형식은 **파일명 확장자**로 판정합니다. 클라이언트가 보낸 `Content-Type`은 보지 않습니다. 위 표에 없는 확장자는 `400`입니다.
 
 ---
 
 ## Response (`data`) — 200 OK
 
-`OpenPipelineRunResponse` (공통 envelope `{code, message, data, traceId}` 안):
-
 ```json
 {
-  "code": "SUCCESS",
-  "message": "OK",
+  "meta": { "code": "Success", "message": "ok" },
   "data": {
     "dagRunId": "manual__<uuid>",
-    "dagId": "tenant__abc123",
+    "dagId": "acme__daily_sales_sync",
     "state": "QUEUED",
     "logicalDate": "2026-05-22T00:00:00+09:00",
     "startDate": null,
-    "note": "Triggered with uploaded file sales.parquet"
+    "note": "Triggered with uploaded file sales.parquet",
+    "endDate": null,
+    "duration": null,
+    "cancelled": false
   },
   "traceId": "00-xxxxx-xxxxx-01"
 }
@@ -128,7 +139,7 @@ DataRetrievalOperator(
 | `startDate`   | string \| null   | 시작 시각. 응답 시점엔 `null`일 수 있음                                                             |
 | `note`        | string \| null   | DAG run note                                                                                        |
 
-> 응답에는 `endDate`, `duration`도 실리지만 트리거 직후라 `null`입니다. Airflow 내부 필드(`triggered_by`, `run_type`)는 노출하지 않습니다.
+> 응답 형식은 [실행 상세](/open-api/pipelines/run-detail)와 같습니다. 트리거 직후라 `endDate`, `duration`은 `null`입니다. Airflow 내부 필드(`triggered_by`, `run_type`)는 노출하지 않습니다.
 
 ---
 
@@ -138,10 +149,14 @@ DataRetrievalOperator(
 | ---- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
 | 400  | `업로드된 파일이 비어 있습니다.`                                                                            | `file` part 비어있음 (0 bytes)                        |
 | 400  | `업로드 파일이 최대 허용 크기(200MB)를 초과했습니다.`                                                       | size cap 초과                                         |
-| 400  | `지원하지 않는 파일 형식입니다. 허용: parquet(.pq)/csv/tsv/json. 받은 파일명: foo.xlsx`                     | 확장자 화이트리스트 외                                |
-| 401  | `API Key required` / `Invalid API Key`                                                                       | 인증 실패                                             |
-| 404  | (Airflow)                                                                                                    | `pipelineId`가 회사 소유 DAG가 아니거나 미배포        |
-| 500  | (Airflow upstream)                                                                                           | Airflow 또는 storage 백엔드 장애                      |
+| 400  | `지원하지 않는 파일 형식입니다. 허용: parquet(.pq)/csv/tsv/json/md/txt/pdf/pptx/docx/xlsx/hwp/hwpx. 받은 파일명: foo.zip` | 지원하지 않는 확장자                                  |
+| 400  | `파이프라인이 꺼져 있어 실행할 수 없습니다. 파이프라인을 켠 후 다시 시도해주세요.`                           | 파이프라인이 꺼져 있음(paused). 파일은 업로드하지 않음 |
+| 401  | `유효하지 않은 요청입니다.`                                                                                  | API Key 누락, 무효                                    |
+| 403  | `접근 권한이 없습니다.`                                                                                      | `pipeline_builder.pipeline:execute` 권한 없음         |
+| 404  | `존재하는 데이터 커넥터가 없습니다`                                                                          | 해당 `pipelineId`가 없음                              |
+| 413  | `요청 크기가 서버 업로드 한도(200MB)를 초과했습니다.`                                                        | 요청 전체가 200MB를 넘음                              |
+| 500  | `서버 오류가 발생했습니다.`                                                                                  | 파이프라인 실행 엔진이나 스토리지 내부 오류           |
+| 502  | `유효한 응답을 받아오지 못했습니다`                                                                          | 파이프라인 실행 엔진이 오류 응답을 돌려줌             |
 
 ---
 
@@ -249,7 +264,7 @@ print(res.json()["data"]["dagRunId"])
   │  · 검증 (size, 확장자, 비어있음)
   │  · MultipartFile → temp file (메모리 적재 회피)
   │  · StorageService.streamUpload() → ingest/{companyId}/{uuid}.{ext}
-  │  · DataConnectorService.triggerCompanyDagRun(pipelineId, conf={uploaded_file_*})
+  │  · 파이프라인 실행 트리거 (conf={uploaded_file_*})
   ▼ (Airflow REST API v2, 회사별 Bearer 토큰)
 [Airflow DAG (Pipeline Builder 생성)]
   │  · DataRetrievalOperator(conn_id=..., query="{{ dag_run.conf['uploaded_file_path'] }}")
