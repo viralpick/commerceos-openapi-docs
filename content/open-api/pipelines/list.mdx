@@ -31,6 +31,7 @@ API Key가 속한 회사의 파이프라인 목록과 각 파이프라인의 마
 | `offset`    | integer  | `0`    | 건너뛸 개수. 0 이상                                                                                    |
 | `searchKey` | string   | -      | 표시 이름이나, 파이프라인 ID에서 회사 접두사(`{회사}__`)를 뺀 부분에 이 문자열이 들어 있는 것만 봅니다. 대소문자를 구분하지 않습니다. |
 | `tags`      | string[] | -      | 이 태그를 **모두** 가진 파이프라인만 봅니다. `tags=a&tags=b`나 `tags=a,b`로 보냅니다.                 |
+| `onlyActive` | boolean | `false` | `true`면 꺼진(`isPaused`가 `true`인) 파이프라인을 뺍니다.                                         |
 
 정렬은 최근에 수정한 파이프라인부터입니다.
 
