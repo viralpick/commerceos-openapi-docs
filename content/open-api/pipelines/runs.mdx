@@ -1,0 +1,140 @@
+# Pipeline Runs — 파이프라인 실행 이력
+
+파이프라인 하나의 실행(run) 이력을 조회합니다. 데이터가 비어 있을 때 파이프라인이 실패했는지, 성공했는데 원천 데이터가 없었는지를 확인하는 데 씁니다.
+
+- **Endpoint**: `GET /open/v1/pipelines/{pipelineId}/runs`
+- **Tag**: `Open API`
+- **인증**: API Key (`Authorization: Bearer {API_KEY}`)
+- **권한**: `pipeline_builder.pipeline` × `read`
+
+응답 래퍼와 에러 포맷은 [공통 사항](/open-api/common) 문서를 참고하세요. 실행 하나만 조회하려면 [실행 상세](/open-api/pipelines/run-detail)를 씁니다.
+
+---
+
+## 조회 범위
+
+- [파이프라인 목록](/open-api/pipelines/list)과 같은 기준입니다. API Key를 만든 사람이 목록에서 볼 수 없는 파이프라인(다른 회사의 것, 다른 사람의 개인 파이프라인)을 지정하면 `404`입니다.
+- 만든 사람이 기록되지 않은 예전 API Key로는 이 API를 쓸 수 없습니다(403). API Key를 새로 발급하세요.
+
+---
+
+## Request
+
+### Path Parameters
+
+| Path param   | 타입   | 필수 | 설명                                                                                          |
+| ------------ | ------ | ---- | --------------------------------------------------------------------------------------------- |
+| `pipelineId` | string | Y    | 파이프라인 ID. [파이프라인 목록](/open-api/pipelines/list)의 `dagId`입니다. API Key가 속한 회사의 파이프라인만 지정할 수 있습니다. |
+
+### Query Parameters
+
+모든 파라미터는 선택입니다.
+
+| 파라미터  | 타입    | 기본값        | 설명                                                                                                  |
+| --------- | ------- | ------------- | ----------------------------------------------------------------------------------------------------- |
+| `limit`   | integer | `50`          | 한 번에 받을 개수. **1~100**                                                                          |
+| `offset`  | integer | `0`           | 건너뛸 개수. 0 이상                                                                                   |
+| `state`   | string  | -             | 이 상태의 실행만 봅니다. `queued` / `running` / `success` / `failed` (**소문자**)                     |
+| `orderBy` | string  | `-start_date` | 정렬 기준. 앞에 `-`를 붙이면 내림차순입니다. 예: `start_date`, `-end_date`, `-logical_date`           |
+
+### Example Request
+
+```bash
+curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs?limit=20&state=failed" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+```
+
+---
+
+## Response — 200 OK
+
+```json
+{
+  "meta": { "code": "Success", "message": "ok" },
+  "data": {
+    "runs": [
+      {
+        "dagRunId": "scheduled__2026-12-15T02:00:00+00:00",
+        "dagId": "acme__daily_sales_sync",
+        "state": "SUCCESS",
+        "logicalDate": "2026-12-15T02:00:00+00:00",
+        "startDate": "2026-12-15T02:00:04.512+00:00",
+        "note": null,
+        "endDate": "2026-12-15T02:03:41.087+00:00",
+        "duration": 216.575,
+        "cancelled": false,
+        "cancelReason": null,
+        "uploadedFile": null
+      }
+    ],
+    "totalEntries": 132
+  },
+  "traceId": "3f2b9c4d5e6a7b8c"
+}
+```
+
+| 필드                  | 타입           | 설명                                                                                  |
+| --------------------- | -------------- | ------------------------------------------------------------------------------------- |
+| `runs[].dagRunId`     | string         | 실행 ID. [실행 상세](/open-api/pipelines/run-detail)의 `runId`로 씁니다. 스케줄 실행은 `scheduled__`, 수동 실행은 `manual__`로 시작합니다. |
+| `runs[].dagId`        | string         | 파이프라인 ID                                                                         |
+| `runs[].state`        | string \| null | `QUEUED` / `RUNNING` / `SUCCESS` / `FAILED` (**대문자**)                              |
+| `runs[].logicalDate`  | string \| null | 실행의 기준 시각. 스케줄 실행이면 그 스케줄 시각입니다.                               |
+| `runs[].startDate`    | string \| null | 실제로 시작한 시각. 대기 중(`QUEUED`)이면 `null`                                      |
+| `runs[].endDate`      | string \| null | 끝난 시각. 아직 끝나지 않았으면 `null`                                                |
+| `runs[].duration`     | number \| null | 걸린 시간(초). 아직 끝나지 않았으면 `null`                                            |
+| `runs[].note`         | string \| null | 실행에 남긴 메모. [실행](/open-api/pipelines/run) 요청의 `note`가 여기에 남습니다. 사용자가 중지한 실행이면 `null`입니다. |
+| `runs[].cancelled`    | boolean        | 사용자가 중지한 실행이면 `true`                                                       |
+| `runs[].cancelReason` | string \| null | 중지할 때 남긴 사유. 중지하지 않았거나 사유 없이 중지했으면 `null`                    |
+| `runs[].uploadedFile` | object \| null | [파일로 실행](/open-api/pipelines/run-with-file)한 run이 받은 파일. `name`(업로드한 파일 이름), `size`(바이트), `format`, `kind`(`tabular` / `document`). 파일 없이 실행했으면 `null` |
+| `totalEntries`        | integer        | 조건에 맞는 전체 실행 수                                                              |
+
+시각은 모두 ISO-8601 문자열입니다.
+
+> ⚠️ **`state` 필터는 소문자, 응답의 `state`는 대문자입니다.** 응답 값을 필터로 다시 보낼 때는 소문자로 바꾸세요.
+
+사용자가 중지한 실행도 `state`는 `FAILED`입니다. 실패와 구분하려면 `cancelled`를 봅니다. 중지 사유는 `cancelReason`에 있습니다.
+
+---
+
+## Errors
+
+| HTTP | 상황                                                | `message`                                          |
+| ---- | --------------------------------------------------- | -------------------------------------------------- |
+| 400  | `limit`이 1~100 밖이거나 `offset`이 음수             | `limit 은 1~100, offset 은 0 이상이어야 합니다`    |
+| 400  | `state`나 `orderBy`에 지원하지 않는 값을 보냄        | 사유가 담긴 메시지                                 |
+| 401  | API Key 누락, 무효                                  | `유효하지 않은 요청입니다.`                        |
+| 403  | `pipeline_builder.pipeline:read` 권한 없음 | `접근 권한이 없습니다.` |
+| 403  | 만든 사람이 기록되지 않은 예전 API Key | `만든 사람이 기록되지 않은 API key 로는 이 기능을 쓸 수 없습니다. API key 를 새로 발급해 주세요.` |
+| 404  | 해당 `pipelineId`가 없거나, API Key를 만든 사람이 볼 수 없는 파이프라인                   | `존재하는 데이터 커넥터가 없습니다`                |
+| 500  | 파이프라인 실행 엔진 내부 오류 | `서버 오류가 발생했습니다.` |
+| 502  | 파이프라인 실행 엔진이 오류 응답을 돌려줌 | `유효한 응답을 받아오지 못했습니다` |
+| 502  | 파이프라인 실행 엔진에 연결하지 못함(연결 실패, 타임아웃) | `외부 서비스 호출에 실패했습니다` |
+
+---
+
+## Examples
+
+### 실패한 실행만 최근 순으로
+
+```bash
+curl "https://os.enhans.ai/api/open/v1/pipelines/acme__daily_sales_sync/runs?state=failed&orderBy=-start_date&limit=10" \
+  -H "Authorization: Bearer YOUR_API_KEY"
+```
+
+### Python — 마지막 성공 시각 확인
+
+```python
+import requests
+
+res = requests.get(
+    f"{HOST}/open/v1/pipelines/{pipeline_id}/runs",
+    headers={"Authorization": f"Bearer {API_KEY}"},
+    params={"state": "success", "limit": 1},
+)
+runs = res.json()["data"]["runs"]
+print(runs[0]["endDate"] if runs else "성공한 실행 없음")
+```
+
+### 실행 후 완료까지 기다리기
+
+[실행](/open-api/pipelines/run) 응답의 `dagRunId`로 [실행 상세](/open-api/pipelines/run-detail)를 주기적으로 조회해 `state`가 `SUCCESS`나 `FAILED`가 될 때까지 기다립니다.
