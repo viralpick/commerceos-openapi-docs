@@ -121,14 +121,14 @@ DataRetrievalOperator(
 
 | 필드          | 타입             | 설명                                                                                                |
 | ------------- | ---------------- | --------------------------------------------------------------------------------------------------- |
-| `dagRunId`    | string           | Airflow DAG run ID. 폴링 / 조회 시 사용                                                             |
+| `dagRunId`    | string           | Airflow DAG run ID. [실행 상세](/open-api/pipelines/run-detail) 조회에 씁니다.                                                             |
 | `dagId`       | string           | 실행한 파이프라인 ID (= request path의 `pipelineId`)                                                |
 | `state`       | string \| null   | Airflow `DagRunState` enum name (`QUEUED` / `RUNNING` / `SUCCESS` / `FAILED` 등). 비동기라 응답 시점엔 `QUEUED`/`null`이 일반적 |
 | `logicalDate` | string \| null   | DAG run의 logical date                                                                              |
 | `startDate`   | string \| null   | 시작 시각. 응답 시점엔 `null`일 수 있음                                                             |
 | `note`        | string \| null   | DAG run note                                                                                        |
 
-> Airflow 내부 필드 (`triggered_by`, `run_type`, `duration`, `endDate`)는 외부 표면에서 의도적으로 제외.
+> 응답에는 `endDate`, `duration`도 실리지만 트리거 직후라 `null`입니다. Airflow 내부 필드(`triggered_by`, `run_type`)는 노출하지 않습니다.
 
 ---
 
@@ -149,7 +149,7 @@ DataRetrievalOperator(
 
 이 엔드포인트는 DAG run을 **트리거만 하고 즉시 반환**합니다. 실제 실행 완료까지 기다리지 않습니다.
 
-응답의 `dagRunId`로 별도 상태 조회가 필요한 경우, 현재는 keycloak 인증 측 엔드포인트(`GET /pipelines/{pipelineId}/runs/{runId}`)를 사용해야 합니다. Open API 측 status 폴링은 후속 PR 예정.
+완료 여부는 응답의 `dagRunId`로 [실행 상세](/open-api/pipelines/run-detail)를 주기적으로 조회해 확인합니다.
 
 ---
 

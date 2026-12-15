@@ -95,7 +95,7 @@ Authorization: Bearer sk_live_xxxxxxxxxxxxxxxx
 
 > ⚠️ **`state`는 대문자입니다.** 내부(FE) API는 같은 값을 `queued` / `running`처럼 소문자로 직렬화하는데, Open API는 enum 이름을 그대로 내려 대문자입니다. 두 API를 함께 쓰는 클라이언트는 대소문자를 정규화해서 비교하세요.
 
-응답에 Airflow 내부 필드(`runType`, `triggeredBy`, `duration`, `endDate`)는 노출하지 않습니다.
+응답 형식은 [실행 상세](/open-api/pipelines/run-detail)와 같습니다. 트리거 직후에는 끝나지 않았으므로 `endDate`, `duration`이 `null`입니다. Airflow 내부 필드(`runType`, `triggeredBy`)는 노출하지 않습니다.
 
 ---
 
@@ -190,6 +190,6 @@ retriever 노드가 `{{ dag_run.conf['uploaded_file_path'] }}`를 참조하는 �
 
 running/queued 검사와 트리거가 원자적이지 않아 동시 요청 두 건이 함께 통과할 수 있습니다. 다만 Pipeline Builder가 생성하는 DAG는 `max_active_runs=1`이라 그 경우에도 동시 실행되지는 않고, 두 번째 run이 queued 상태로 대기합니다.
 
-### 3. run 상태를 조회하는 Open API는 아직 없습니다
+### 3. 완료 여부는 실행 상세로 확인합니다
 
-현재 `/open/v1`에는 실행 트리거만 있고 run 조회·취소 엔드포인트가 없어, 응답의 `dagRunId`로 진행 상황을 폴링할 수 없습니다. 완료 여부 확인이 필요한 연동이라면 DAG 마지막 단계에서 고객사 쪽으로 알리는 방식(webhook·알림 노드)을 함께 설계해야 합니다.
+응답의 `dagRunId`로 [실행 상세](/open-api/pipelines/run-detail)를 주기적으로 조회해 `state`가 `SUCCESS`나 `FAILED`가 될 때까지 기다립니다. 지난 실행은 [실행 이력](/open-api/pipelines/runs)으로 조회합니다.
